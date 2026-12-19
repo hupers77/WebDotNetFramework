@@ -21,7 +21,7 @@ public interface IBoardService
     Task<PageResult<PostRowDto>> GetListAsync(string boardCd, PostSearch search, bool manager, CancellationToken cancellationToken = default);
 
     /// <summary>글 한 건. 볼 수 없으면 NOT_FOUND 오류. <paramref name="countView"/>가 true면 조회 수·조회자 기록을 남긴다.</summary>
-    Task<PostDetail> GetPostAsync(long postId, bool countView, bool manager, CancellationToken cancellationToken = default);
+    Task<PostDetail> GetPostAsync(long postId, string boardCd, bool countView, bool manager, CancellationToken cancellationToken = default);
 
     /// <summary>글을 등록하거나 고치고 글 ID를 돌려준다. 내용은 HTML 화이트리스트 필터를 거쳐 저장한다.</summary>
     Task<long> SaveAsync(BoardDto board, PostSaveRequest request, bool manager, CancellationToken cancellationToken = default);
@@ -86,11 +86,11 @@ public sealed class BoardService(ISpExecutor sp) : IBoardService
             cancellationToken);
 
     /// <inheritdoc />
-    public async Task<PostDetail> GetPostAsync(long postId, bool countView, bool manager, CancellationToken cancellationToken = default)
+    public async Task<PostDetail> GetPostAsync(long postId, string boardCd, bool countView, bool manager, CancellationToken cancellationToken = default)
     {
         var (post, targets) = await sp.QueryMultipleAsync(
             GetSp,
-            new { P_POST_ID = postId, P_COUNT_YN = YesNo(countView), P_MANAGER_YN = YesNo(manager) },
+            new { P_POST_ID = postId, P_BOARD_CD = boardCd, P_COUNT_YN = YesNo(countView), P_MANAGER_YN = YesNo(manager) },
             async reader => (await reader.ReadSingleAsync<PostDto>(cancellationToken), await reader.ReadAsync<PostTargetRow>(cancellationToken)),
             cancellationToken);
         return post is null

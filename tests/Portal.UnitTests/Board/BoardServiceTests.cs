@@ -149,7 +149,7 @@ public sealed class BoardServiceTests
     {
         _sp.Returns(BoardService.GetSp, (IReadOnlyDictionary<string, object?> _) => new object[] { new List<PostDto>(), new List<PostTargetRow>() });
 
-        var error = await Assert.ThrowsAsync<BizException>(() => _service.GetPostAsync(1, countView: true, manager: false, Ct));
+        var error = await Assert.ThrowsAsync<BizException>(() => _service.GetPostAsync(1, "Test", countView: true, manager: false, Ct));
 
         Assert.Equal(MessageKeys.NotFound, error.MessageKey);
     }
@@ -160,10 +160,12 @@ public sealed class BoardServiceTests
         _sp.Returns(BoardService.GetSp, (IReadOnlyDictionary<string, object?> _) =>
             new object[] { new List<PostDto> { new() { PostId = 1, Title = "t" } }, new List<PostTargetRow> { new() { CompanyCd = "P1" } } });
 
-        var detail = await _service.GetPostAsync(1, countView: false, manager: false, Ct);
+        var detail = await _service.GetPostAsync(1, "Test", countView: false, manager: false, Ct);
 
         Assert.Equal(["P1"], detail.Targets);
         Assert.Equal("N", _sp.LastCall(BoardService.GetSp).Parameters["P_COUNT_YN"]);
+        // 조회 수를 올리기 전에 SP가 게시판을 확인하도록 게시판 코드를 넘긴다 (2026-12 보안 점검 #24)
+        Assert.Equal("Test", _sp.LastCall(BoardService.GetSp).Parameters["P_BOARD_CD"]);
     }
 
     [Fact]

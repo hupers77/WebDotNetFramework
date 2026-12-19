@@ -1,7 +1,7 @@
 -- 댓글 등록·수정. 프로그램: 게시판의 프로그램 (등록 CREATE, 수정 UPDATE는 애플리케이션이 확인; 수정은 본인 댓글만, 관리자도 남의 댓글은 지우기만 한다)
 -- 글은 @P_BOARD_CD 게시판의 글이어야 한다(권한을 확인한 게시판 밖의 글에 댓글을 달거나 고치지 못하게).
 -- @P_COMMENT_ID가 NULL이면 등록(글을 볼 수 있어야 하고 게시판 댓글 설정이 켜져 있어야 한다), 있으면 수정(@P_ROW_VER 필요).
--- 댓글을 달면 글 작성자(본인 제외)에게 포털 알림(TPL_BOARD_COMMENT)을 쌓는다.
+-- 댓글을 달면 글 작성자(본인 제외)에게 포털 알림(TPL_BOARD_COMMENT)을 쌓는다. 댓글이 들어가지 않으면(사용 중이 아닌 사용자) NOT_FOUND.
 -- 결과: AFFECTED_CNT, NEW_KEY(댓글 ID)
 CREATE PROCEDURE [FW].[USP_COMMENT_SAVE]
   @P_COMMENT_ID   BIGINT        = NULL,
@@ -38,6 +38,9 @@ BEGIN
       SELECT @P_POST_ID, @P_CONTENT, U.[COMPANY_CD], U.[USER_ID], U.[USER_ID], U.[USER_ID]
         FROM [FW].[TB_USER] U
        WHERE U.[USER_ID] = @P_USER_ID AND U.[USER_STAT_CD] = 'ACTIVE';
+      -- 사용 중인 사용자가 아니면 넣은 행이 없다: 알림을 쌓거나 성공을 돌려주지 않는다 (2026-12 보안 점검 #31)
+      IF @@ROWCOUNT = 0
+        THROW 50004, 'MSG.NOT_FOUND', 1;
       SET @ID = SCOPE_IDENTITY();
 
       -- 글 작성자에게 포털 알림 (본인 글에 본인이 단 댓글은 제외)

@@ -81,7 +81,7 @@ public sealed class BoardSpTests(DbFixture fixture)
     private static async Task<PostDto> ReadAsync(TestDb db, BoardService service, long id, string user, string company, string type, bool manager = false, bool count = false)
     {
         db.AsUser(user, company, type);
-        return (await service.GetPostAsync(id, count, manager, Ct)).Post;
+        return (await service.GetPostAsync(id, Code, count, manager, Ct)).Post;
     }
 
     [Fact]
@@ -127,6 +127,22 @@ public sealed class BoardSpTests(DbFixture fixture)
         Assert.Equal(Writer, row.WriterNm);
         Assert.Equal("<p>안녕</p>", post.Content);
         Assert.Equal("HQ", post.CompanyCd);
+    }
+
+    [Fact]
+    public async Task 다른_게시판_코드로_열면_NOT_FOUND이고_조회수와_조회자를_남기지_않는다()
+    {
+        // 2026-12 보안 점검 #24: 예전에는 조회 수·조회자 기록을 먼저 남기고 컨트롤러가 게시판 불일치로 404를 냈다
+        var (db, service) = await BeginAsync(fixture);
+        await using var _ = db;
+        var id = await WriteAsync(db, service, Post());
+
+        db.AsUser(Other, "HQ", "EMP");
+        var error = await Assert.ThrowsAsync<BizException>(() => service.GetPostAsync(id, "Notice", true, false, Ct));
+
+        Assert.Equal(MessageKeys.NotFound, error.MessageKey);
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT VIEW_CNT FROM FW.TB_POST WHERE POST_ID = @I", ("@I", id)));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_POST_READ WHERE POST_ID = @I", ("@I", id)));
     }
 
     [Fact]
@@ -243,7 +259,7 @@ public sealed class BoardSpTests(DbFixture fixture)
         Assert.Empty(found);
 
         db.AsUser(Other, "HQ", "EMP");
-        var error = await Assert.ThrowsAsync<BizException>(() => service.GetPostAsync(id, true, false, Ct));
+        var error = await Assert.ThrowsAsync<BizException>(() => service.GetPostAsync(id, Code, true, false, Ct));
         Assert.Equal(MessageKeys.NotFound, error.MessageKey);
     }
 
@@ -364,7 +380,7 @@ public sealed class BoardSpTests(DbFixture fixture)
         Assert.Equal(2, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_POST WHERE ROOT_POST_ID = @I AND DEL_YN = 'Y'", ("@I", root)));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM LOG.TB_AUDIT_LOG WHERE TABLE_NM = 'FW.TB_POST' AND ACTION_CD = 'D' AND ROW_KEY = @K", ("@K", root.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         db.AsUser(Other, "HQ", "EMP");
-        var error = await Assert.ThrowsAsync<BizException>(() => service.GetPostAsync(replyId, false, false, Ct));
+        var error = await Assert.ThrowsAsync<BizException>(() => service.GetPostAsync(replyId, Code, false, false, Ct));
         Assert.Equal(MessageKeys.NotFound, error.MessageKey);
     }
 

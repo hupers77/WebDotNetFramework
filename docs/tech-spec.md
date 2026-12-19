@@ -19,6 +19,7 @@
 | `fw-v1.1.0` | `cd5a01d` | 2026-10-30 | 화면 디자인 개편, 게시판 서식 편집기·본문 사진, 차트 위젯 |
 | `fw-v1.2.0` | `491a95f` | 2026-10-31 | 보안 점검과 취약점 패치, .NET 10.0.14 (PR #66), 반영 안내·점검 skill·기술 스펙 (PR #67) |
 | `fw-v1.2.1` | `5248831` | 2026-10-31 | 쪽 나눔 없는 목록 조회, 레포트 요청 삭제 시각, 경로 시드 누락, 통합 테스트 정리 (PR #68). 태그가 가리키는 커밋의 어셈블리 버전은 아직 1.2.0이고, 1.2.1은 이 표기 정리 PR부터 |
+| `fw-v1.14.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 5(마지막): 게시판 주소가 다른 글 조회 시 조회 수 기록 전 NOT_FOUND(`USP_POST_GET @P_BOARD_CD`, `IBoardService.GetPostAsync` 인자 추가), 댓글 0행이면 알림 없음, 즐겨찾기는 보이는 메뉴만, 회사별 가입 신청 대기 상한 `PARTNER.JOIN_MAX_PENDING`, 개인정보 파기 기준 `PII.RETENTION_DAYS`·`FW.UFN_PII_PURGE_BEFORE`, #34 위험 수용 기록, 업무 저장소 안내 7장. DB 재배포(SP 3개·함수 1개·설정·다국어 문구) |
 | `fw-v1.13.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 4: 송신 API `OutboundRequest.Idempotent`를 `bool?`로(false면 GET도 1번만), 앞단 프록시 설정 `Portal:ForwardedHeaders`(선택, 믿는 프록시의 `X-Forwarded-For`만 사용), 엑셀 업로드 DOCTYPE 거절. DB 변경 없음 |
 | `fw-v1.12.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 3: 비밀번호 변경 시 다른 세션 종료, 점검 모드(`SYS.MAINTENANCE_MODE`) 적용, SYSTEM 계정 로그인 허용 목록(`AUTH.SYSTEM_LOGIN_IDS`), MFA 정책을 켜면 MFA 없이 만든 세션 재로그인, AD 로그인 응답 시간 보정. DB 재배포(SP 2개·코드·설정·다국어 문구) |
 | `fw-v1.11.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 2: 설정 비밀값 API `IPortalConfig.GetProtected`(SMTP·LDAP 비밀번호를 읽지 못하던 장애), 메일 본문 화이트리스트 필터 `HtmlSanitizer.SanitizeMail`(메시지 템플릿 저장·인증번호 메일), 인증번호 메일 제목 제어 문자 제거. DB 변경 없음 |

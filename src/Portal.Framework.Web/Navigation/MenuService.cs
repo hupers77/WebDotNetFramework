@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Caching.Memory;
 using Portal.Core.Context;
+using Portal.Core.Errors;
+using Portal.Core.Keys;
 using Portal.Data;
 using Portal.Framework.Web.Authorization;
 using Portal.Security.Authorization;
@@ -30,9 +32,17 @@ public sealed class MenuService(MenuCatalog catalog, CurrentPermissions permissi
         return [.. ids.Where(pages.ContainsKey).Select(id => pages[id])];
     }
 
-    /// <summary>즐겨찾기 추가·해제.</summary>
+    /// <summary>
+    /// 즐겨찾기 추가·해제. 추가는 지금 메뉴 트리에 보이는 메뉴만 된다(없거나 권한 없는 메뉴는 NOT_FOUND, 2026-12 보안 점검 #30).
+    /// 해제는 권한이 없어진 메뉴도 지울 수 있게 확인하지 않는다.
+    /// </summary>
     public async Task SetFavoriteAsync(int menuId, bool favorite, CancellationToken cancellationToken = default)
     {
+        if (favorite && !MenuTreeBuilder.Pages(await GetTreeAsync(cancellationToken: cancellationToken)).Any(m => m.MenuId == menuId))
+        {
+            throw new BizException(MessageKeys.NotFound);
+        }
+
         await sp.ExecuteAsync(FavoriteSaveSp, new { P_MENU_ID = menuId, P_FAVORITE_YN = favorite ? "Y" : "N" }, cancellationToken);
         cache.Remove(FavoriteKey(currentUser.UserId));
     }
