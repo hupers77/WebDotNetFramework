@@ -631,8 +631,15 @@ function initNotifications() {
         try {
             const response = await fetch(bell.dataset.urlUnread, {
                 credentials: 'same-origin',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-Portal-Background': '1' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-Portal-Background': '1', 'X-Portal-User': userId },
             });
+            if (response.status === 409) {
+                // 이 브라우저의 로그인 사용자가 바뀌었다: 앞 사용자의 화면을 남기지 않는다
+                clearInterval(timer);
+                window.top.location.reload();
+                return;
+            }
+
             if (response.status === 401) {
                 // 세션이 끝났다: 세션 타이머가 로그인 화면으로 보낸다
                 clearInterval(timer);

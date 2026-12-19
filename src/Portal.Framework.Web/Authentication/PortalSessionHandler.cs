@@ -15,6 +15,8 @@ namespace Portal.Framework.Web.Authentication;
 /// 세션 쿠키 인증 (설계서 4장 요청 처리 3단계). 요청마다 <c>TB_USER_SESSION</c>을 확인하므로
 /// 강제 종료·잠금·중복 로그인이 다음 요청부터 바로 반영되고, 앱 풀이 재시작돼도 로그인이 유지된다.
 /// 화면 요청은 로그인 화면으로 보내고, AJAX·API 요청은 401/403 JSON으로 답한다.
+/// 세션은 로그인한 브라우저·IP에 묶여 있어(SP가 비교, <c>SESSION.BIND_UA</c>·<c>SESSION.BIND_IP</c>) 쿠키를 다른 곳에 옮기면 세션이 끝나고,
+/// 토큰은 <c>SESSION.ROTATE_MINUTES</c>마다 새로 발급해 쿠키를 바꾼다.
 /// </summary>
 public sealed class PortalSessionHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -40,12 +42,18 @@ public sealed class PortalSessionHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var check = await auth.CheckSessionAsync(token, extend: !RequestKind.IsBackground(Request), Context.RequestAborted);
+        var check = await auth.CheckSessionAsync(
+            token, extend: !RequestKind.IsBackground(Request), Request.Headers.UserAgent.ToString(), Context.RequestAborted);
         if (check.User is not { } user)
         {
             SessionCookie.Delete(Response);
             Context.Items[EndReasonItem] = check.EndMessageKey;
             return AuthenticateResult.NoResult();
+        }
+
+        if (user.RotateDueYn == "Y" && await auth.RotateSessionAsync(token, Context.RequestAborted) is { } rotated)
+        {
+            SessionCookie.Write(Response, rotated);
         }
 
         Context.Features.Set(new PortalUserFeature(user, auth.IsPasswordChangeRequired(user.PwdChgReqYn, user.PwdChgDt, user.AuthMethodCd)));

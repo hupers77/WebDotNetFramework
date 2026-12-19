@@ -43,7 +43,7 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
         web.Sp.Returns("FW.USP_FILE_GET", p => (long)p["P_FILE_ID"]! switch
         {
             FileId => new StoredFileDto { FileId = FileId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "견적서 최종.pdf", FileExt = "pdf", StoredPath = StoredPath },
-            ImageId => new StoredFileDto { FileId = ImageId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "현장.png", FileExt = "png", StoredPath = ImagePath },
+            ImageId => new StoredFileDto { FileId = ImageId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "현장.png", FileExt = "png", StoredPath = ImagePath, ContentHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(PngBytes)) },
             OwnFileId => new StoredFileDto { FileId = OwnFileId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "내 파일.pdf", FileExt = "pdf", StoredPath = StoredPath, RegId = OwnUser },
             HiddenFileId => new StoredFileDto { FileId = HiddenFileId, FileGroupId = HiddenGroupId, ProgramId = Program, OrgFileNm = "비밀글 첨부.png", FileExt = "png", StoredPath = ImagePath },
             _ => null,
@@ -259,6 +259,16 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
         Assert.Null(response.Content.Headers.ContentDisposition);
         Assert.Equal(PngBytes, await response.Content.ReadAsByteArrayAsync(Ct));
         Assert.Equal(before, CallCount("FW.USP_FILE_DOWNLOAD_EXEC"));
+
+        // 캐시는 쓰되 매번 권한을 다시 확인한다: no-cache + ETag, 같은 ETag면 304
+        Assert.True(response.Headers.CacheControl!.NoCache);
+        Assert.True(response.Headers.CacheControl.Private);
+        Assert.Null(response.Headers.CacheControl.MaxAge);
+        var etag = response.Headers.ETag!;
+        using var again = new HttpRequestMessage(HttpMethod.Get, $"/File/Image/{ImageId}");
+        again.Headers.IfNoneMatch.Add(etag);
+        var notModified = await _web.NewClient(token).SendAsync(again, Ct);
+        Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
     }
 
     [Fact]

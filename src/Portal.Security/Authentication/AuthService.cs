@@ -343,7 +343,14 @@ public sealed partial class AuthService(
     /// 세션 확인. <paramref name="extend"/>가 false면 비활동 만료 시각을 늘리지 않는다
     /// (헤더 알림 배지처럼 사용자가 하지 않은 백그라운드 요청이 자동 로그아웃을 막지 않도록).
     /// </summary>
-    public async Task<SessionCheckResult> CheckSessionAsync(string? token, bool extend, CancellationToken cancellationToken = default)
+    public Task<SessionCheckResult> CheckSessionAsync(string? token, bool extend, CancellationToken cancellationToken = default) =>
+        CheckSessionAsync(token, extend, null, cancellationToken);
+
+    /// <summary>
+    /// 세션 확인. <paramref name="userAgent"/>는 지금 요청의 브라우저로, 로그인 때와 다르면 SP가 세션을 끝낸다(<c>SESSION.BIND_UA</c>).
+    /// IP는 공통 파라미터 <c>@P_CLIENT_IP</c>로 함께 넘어가 <c>SESSION.BIND_IP</c>로 비교한다.
+    /// </summary>
+    public async Task<SessionCheckResult> CheckSessionAsync(string? token, bool extend, string? userAgent, CancellationToken cancellationToken = default)
     {
         if (!SessionToken.IsWellFormed(token))
         {
@@ -352,7 +359,7 @@ public sealed partial class AuthService(
 
         var row = await sp.QuerySingleAsync<SessionUser>(
             AuthSp.SessionCheck,
-            new { P_SESSION_HASH = SessionToken.Hash(token!), P_TOUCH_YN = extend ? "Y" : "N" },
+            new { P_SESSION_HASH = SessionToken.Hash(token!), P_TOUCH_YN = extend ? "Y" : "N", P_USER_AGENT = Truncate(userAgent, MaxUserAgentLength) },
             cancellationToken);
         return row switch
         {
@@ -360,6 +367,25 @@ public sealed partial class AuthService(
             { EndReasonCd: not null } => new SessionCheckResult(null, row.EndReasonCd),
             _ => new SessionCheckResult(row, null),
         };
+    }
+
+    /// <summary>
+    /// 세션 토큰을 새로 발급한다(<see cref="SessionUser.RotateDueYn"/>가 Y일 때). 새 쿠키 값을 돌려주고,
+    /// 다른 요청이 먼저 교체했거나 세션이 끝났으면 null(쿠키를 바꾸지 않는다).
+    /// </summary>
+    public async Task<string?> RotateSessionAsync(string? token, CancellationToken cancellationToken = default)
+    {
+        if (!SessionToken.IsWellFormed(token))
+        {
+            return null;
+        }
+
+        var (newToken, newHash) = SessionToken.Create();
+        var rotated = await sp.QuerySingleAsync<int>(
+            AuthSp.SessionRotate,
+            new { P_SESSION_HASH = SessionToken.Hash(token!), P_NEW_SESSION_HASH = newHash },
+            cancellationToken);
+        return rotated > 0 ? newToken : null;
     }
 
     /// <summary>로그아웃. 이미 끝난 세션이어도 오류 없이 끝난다.</summary>

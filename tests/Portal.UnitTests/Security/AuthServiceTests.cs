@@ -208,6 +208,45 @@ public sealed class AuthServiceTests
     }
 
     [Fact]
+    public async Task 세션확인_브라우저를_300자까지_넘겨_SP가_바인딩을_비교한다()
+    {
+        var (token, _) = SessionToken.Create();
+        _sp.Returns(AuthSp.SessionCheck, _ => new SessionUser { UserId = "hong" });
+
+        await Service.CheckSessionAsync(token, extend: true, new string('a', 400));
+        await Service.CheckSessionAsync(token, extend: false, cancellationToken: default);
+
+        Assert.Equal(new string('a', 300), _sp.Calls[0].Parameters["P_USER_AGENT"]);
+        Assert.Equal("Y", _sp.Calls[0].Parameters["P_TOUCH_YN"]);
+        Assert.Null(_sp.Calls[1].Parameters["P_USER_AGENT"]);
+        Assert.Equal("N", _sp.Calls[1].Parameters["P_TOUCH_YN"]);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    public async Task 토큰교체_교체됐을때만_새토큰(int rotated, bool expectToken)
+    {
+        var (token, hash) = SessionToken.Create();
+        _sp.Returns(AuthSp.SessionRotate, rotated);
+
+        var newToken = await Service.RotateSessionAsync(token);
+
+        Assert.Equal(expectToken, newToken is not null);
+        Assert.Equal(hash, _sp.Calls[0].Parameters["P_SESSION_HASH"]);
+        var newHash = (string)_sp.Calls[0].Parameters["P_NEW_SESSION_HASH"]!;
+        Assert.NotEqual(hash, newHash);
+        if (newToken is not null)
+        {
+            Assert.True(SessionToken.IsWellFormed(newToken));
+            Assert.Equal(SessionToken.Hash(newToken), newHash);
+        }
+
+        Assert.Null(await Service.RotateSessionAsync("bad"));
+        Assert.Single(_sp.Calls);
+    }
+
+    [Fact]
     public async Task 로그아웃_형식이맞는토큰만_해시로()
     {
         var (token, hash) = SessionToken.Create();
@@ -652,6 +691,7 @@ public sealed class AuthServiceTests
     [InlineData(LoginResultCodes.PasswordChanged, AuthMessageKeys.SessionPasswordChanged)]
     [InlineData(LoginResultCodes.MfaRequired, AuthMessageKeys.SessionMfaRequired)]
     [InlineData(LoginResultCodes.Maintenance, AuthMessageKeys.Maintenance)]
+    [InlineData(LoginResultCodes.Hijack, AuthMessageKeys.SessionHijack)]
     public void 세션종료사유별_안내메시지(string endReason, string messageKey) =>
         Assert.Equal(messageKey, new SessionCheckResult(null, endReason).EndMessageKey);
 }

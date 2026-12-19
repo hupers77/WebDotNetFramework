@@ -100,7 +100,7 @@ function render(data) {
 async function load() {
     try {
         const response = await fetch(url, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json', 'X-Portal-Background': '1' },
+            headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json', 'X-Portal-Background': '1', 'X-Portal-User': document.querySelector('meta[name="fw-user"]')?.content ?? '' },
             credentials: 'same-origin',
         });
         const result = await response.json();
