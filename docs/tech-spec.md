@@ -8,8 +8,8 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 현재 버전 | `fw-v1.15.0` (태그는 사용자가 붙임) |
-| 어셈블리 버전 | `Directory.Build.props`의 `<Version>` = `1.15.0`. 서버 자신(localhost)에서 `/health`를 부르면 이 값이 보입니다 |
+| 현재 버전 | `fw-v1.16.0` (태그는 사용자가 붙임) |
+| 어셈블리 버전 | `Directory.Build.props`의 `<Version>` = `1.16.0`. 서버 자신(localhost)에서 `/health`를 부르면 이 값이 보입니다 |
 | 버전 규칙 | `fw-v주.부.수`. 버그·보안 수정과 문서는 `수`, 기능 추가(업무 코드 수정 불필요)는 `부`, 깨지는 변경(SP 파라미터·결과, 공통 JS API, 설정 키 이름)은 `주` ([04-new-business-repo.md](handover/04-new-business-repo.md) 2장) |
 | 변경 기록 | [README 작업 기록](../README.md#작업-기록) |
 
@@ -19,6 +19,7 @@
 | `fw-v1.1.0` | `cd5a01d` | 2026-10-30 | 화면 디자인 개편, 게시판 서식 편집기·본문 사진, 차트 위젯 |
 | `fw-v1.2.0` | `491a95f` | 2026-10-31 | 보안 점검과 취약점 패치, .NET 10.0.14 (PR #66), 반영 안내·점검 skill·기술 스펙 (PR #67) |
 | `fw-v1.2.1` | `5248831` | 2026-10-31 | 쪽 나눔 없는 목록 조회, 레포트 요청 삭제 시각, 경로 시드 누락, 통합 테스트 정리 (PR #68). 태그가 가리키는 커밋의 어셈블리 버전은 아직 1.2.0이고, 1.2.1은 이 표기 정리 PR부터 |
+| `fw-v1.16.0` | (병합 후 태그) | 2026-12-20 | 첨부 확장자 변조 방지: 내용 기반 형식 판정 `FileTypeDetector`(ZIP 계열은 `[Content_Types].xml`·`mimetype`, OLE 계열은 스트림 이름), `USP_FILE_SAVE @P_DETECTED_TYPE_CD`(공통코드 `FILE_EXT.ATTR1` 허용 형식과 비교, 깨지는 변경), `TB_FILE.DETECTED_TYPE_CD`·표 제약 `CK_TB_FILE_EXT_MATCH`, ZIP 한도·내부 검사(`FILE.ZIP_*`), 내려줄 때마다 SHA-256 확인(`FILE.VERIFY_HASH` Y, `MSG.FILE_INTEGRITY`), `FileService.OpenInlineAsync`. DB 재배포(표 1개, SP 1개, 시드 04·05·08), 배포 전 `db/ops/precheck-fw-v1.16.0.sql` |
 | `fw-v1.15.0` | (병합 후 태그) | 2026-12-20 | 세션 바꿔치기 대응: 세션을 로그인한 브라우저·IP에 묶음(`SESSION.BIND_UA`·`SESSION.BIND_IP` 기본 Y, 다르면 `HIJACK`으로 종료·로그인 로그), 토큰 주기 교체(`SESSION.ROTATE_MINUTES` 15, 이전 토큰 60초), 화면 사용자 확인 헤더 `X-Portal-User`(다르면 409 `MSG.USER_CHANGED`), 로그아웃 `Clear-Site-Data`, 본문 사진 `no-cache`+ETag. DB 재배포(표 1개 열 3개, SP 4개, 시드 04·05·08) |
 | `fw-v1.14.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 5(마지막): 게시판 주소가 다른 글 조회 시 조회 수 기록 전 NOT_FOUND(`USP_POST_GET @P_BOARD_CD`, `IBoardService.GetPostAsync` 인자 추가), 댓글 0행이면 알림 없음, 즐겨찾기는 보이는 메뉴만, 회사별 가입 신청 대기 상한 `PARTNER.JOIN_MAX_PENDING`, 개인정보 파기 기준 `PII.RETENTION_DAYS`·`FW.UFN_PII_PURGE_BEFORE`, #34 위험 수용 기록, 업무 저장소 안내 7장. DB 재배포(SP 3개·함수 1개·설정·다국어 문구) |
 | `fw-v1.13.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 4: 송신 API `OutboundRequest.Idempotent`를 `bool?`로(false면 GET도 1번만), 앞단 프록시 설정 `Portal:ForwardedHeaders`(선택, 믿는 프록시의 `X-Forwarded-For`만 사용), 엑셀 업로드 DOCTYPE 거절. DB 변경 없음 |

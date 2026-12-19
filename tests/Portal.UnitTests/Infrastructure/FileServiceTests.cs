@@ -27,6 +27,8 @@ public sealed class FileServiceTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
     private Task<FileUploadResult> UploadAsync(string name, byte[] content, long? groupId = null) =>
         _service.UploadAsync("SYS_CODE_MGT", groupId, name, new MemoryStream(content), Ct);
 
@@ -45,6 +47,83 @@ public sealed class FileServiceTests
         var path = Assert.IsType<string>(call.Parameters["P_STORED_PATH"]);
         Assert.Matches("^2026/10/[0-9a-f]{32}$", path);
         Assert.Equal(PdfBytes, _storage.Files[path]);
+        Assert.Equal(FileTypeDetector.Types.Pdf, call.Parameters["P_DETECTED_TYPE_CD"]);
+    }
+
+    [Fact]
+    public async Task 판정형식을_SP에넘겨_DB가_확장자별허용형식과_비교한다()
+    {
+        await UploadAsync("보고서.docx", TestFiles.Docx());
+
+        Assert.Equal(FileTypeDetector.Types.Docx, _sp.LastCall("FW.USP_FILE_SAVE").Parameters["P_DETECTED_TYPE_CD"]);
+    }
+
+    [Fact]
+    public async Task SP가_형식불일치로거부하면_저장한내용을지운다()
+    {
+        _sp.Throws("FW.USP_FILE_SAVE", new BizException(FileMessageKeys.ContentMismatch));
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => UploadAsync("보고서.docx", TestFiles.Zip(("a.txt", "x"u8.ToArray()))));
+
+        Assert.Equal(FileMessageKeys.ContentMismatch, ex.MessageKey);
+        Assert.Empty(_storage.Files);
+    }
+
+    [Theory]
+    [InlineData("메모.txt", "<html><body>x</body></html>")]
+    [InlineData("data.csv", "a,b\n<script>alert(1)</script>")]
+    public async Task HTML_스크립트가든_텍스트는_거부한다(string name, string text)
+    {
+        var ex = await Assert.ThrowsAsync<BizException>(() => UploadAsync(name, Encoding.UTF8.GetBytes(text)));
+
+        Assert.Equal(FileMessageKeys.ContentMismatch, ex.MessageKey);
+        Assert.Empty(_storage.Files);
+        Assert.DoesNotContain(_sp.Calls, c => c.SpName == "FW.USP_FILE_SAVE");
+    }
+
+    [Fact]
+    public async Task 실행파일이든_ZIP은_거부한다()
+    {
+        var ex = await Assert.ThrowsAsync<BizException>(() => UploadAsync("자료.zip", TestFiles.Zip(("tool.exe", "MZ"u8.ToArray()))));
+
+        Assert.Equal(FileMessageKeys.ContentMismatch, ex.MessageKey);
+        Assert.Empty(_storage.Files);
+    }
+
+    [Fact]
+    public async Task 다운로드_저장된내용이_바뀌었으면_내려주지않는다()
+    {
+        _storage.Files["2026/10/bad"] = PdfBytes;
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => _service.OpenDownloadAsync(new StoredFileDto { FileId = 71, StoredPath = "2026/10/bad", ContentHash = Sha([1, 2, 3]) }, Ct));
+        var inline = await Assert.ThrowsAsync<BizException>(() => _service.OpenInlineAsync(new StoredFileDto { FileId = 71, StoredPath = "2026/10/bad", ContentHash = Sha([1, 2, 3]) }, Ct));
+
+        Assert.Equal(FileMessageKeys.IntegrityFailed, ex.MessageKey);
+        Assert.Equal(FileMessageKeys.IntegrityFailed, inline.MessageKey);
+        Assert.DoesNotContain(_sp.Calls, c => c.SpName == "FW.USP_FILE_DOWNLOAD_EXEC");
+    }
+
+    [Fact]
+    public async Task 다운로드_해시확인을끄면_비교하지않는다()
+    {
+        _config.Set("FILE.VERIFY_HASH", "N");
+        _storage.Files["2026/10/bad"] = PdfBytes;
+
+        await using var stream = await _service.OpenDownloadAsync(new StoredFileDto { FileId = 72, StoredPath = "2026/10/bad", ContentHash = Sha([1, 2, 3]) }, Ct);
+
+        Assert.Equal(PdfBytes.Length, stream.Length);
+    }
+
+    [Fact]
+    public async Task ZIP다운로드_한파일이라도_바뀌었으면_내려주지않는다()
+    {
+        _storage.Files["p/1"] = PdfBytes;
+        _sp.Returns("FW.USP_FILE_GET", _ => new StoredFileDto { FileId = 1, OrgFileNm = "a.pdf", StoredPath = "p/1", ContentHash = Sha([9]) });
+        var list = new FileListResult(new FileGroupDto { FileGroupId = 7 }, [new FileItemDto { FileId = 1 }]);
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => _service.OpenZipAsync(list, Ct));
+
+        Assert.Equal(FileMessageKeys.IntegrityFailed, ex.MessageKey);
     }
 
     [Theory]
@@ -120,7 +199,7 @@ public sealed class FileServiceTests
     {
         _storage.Files["2026/10/abc"] = PdfBytes;
 
-        await using var stream = await _service.OpenDownloadAsync(new StoredFileDto { FileId = 70, StoredPath = "2026/10/abc" }, Ct);
+        await using var stream = await _service.OpenDownloadAsync(new StoredFileDto { FileId = 70, StoredPath = "2026/10/abc", ContentHash = Sha(PdfBytes) }, Ct);
 
         using var copy = new MemoryStream();
         await stream.CopyToAsync(copy, Ct);
@@ -136,7 +215,7 @@ public sealed class FileServiceTests
         _storage.Files["p/3"] = [4, 5];
         var names = new Dictionary<long, (string Name, string Path)> { [1] = ("a.pdf", "p/1"), [2] = ("a.pdf", "p/2"), [3] = ("메모.txt", "p/3") };
         _sp.Returns("FW.USP_FILE_GET", p => names.TryGetValue((long)p["P_FILE_ID"]!, out var f)
-            ? new StoredFileDto { FileId = (long)p["P_FILE_ID"]!, OrgFileNm = f.Name, StoredPath = f.Path }
+            ? new StoredFileDto { FileId = (long)p["P_FILE_ID"]!, OrgFileNm = f.Name, StoredPath = f.Path, ContentHash = Sha(_storage.Files[f.Path]) }
             : null);
         var list = new FileListResult(new FileGroupDto { FileGroupId = 7 }, [.. names.Keys.Select(id => new FileItemDto { FileId = id })]);
 

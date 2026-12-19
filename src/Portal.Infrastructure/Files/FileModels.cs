@@ -136,4 +136,7 @@ public static class FileMessageKeys
 
     /// <summary>빈 파일은 올릴 수 없습니다.</summary>
     public const string Empty = "MSG.FILE_EMPTY";
+
+    /// <summary>저장된 파일이 올릴 때와 달라(SHA-256 불일치) 내려줄 수 없습니다.</summary>
+    public const string IntegrityFailed = "MSG.FILE_INTEGRITY";
 }

@@ -245,9 +245,18 @@ END
 | 버전 | DB 재배포 | 업무 저장소가 할 일 |
 | --- | --- | --- |
 | `fw-v1.15.0` | 있음 (`TB_USER_SESSION` 열 3개, SP 4개, 시드 04·05·08) | 세션이 로그인한 브라우저·IP에 묶입니다(`SESSION.BIND_UA`, `SESSION.BIND_IP` 기본 Y). 프록시·L4 뒤 서버는 `Portal:ForwardedHeaders`를 설정합니다. 업무 JS는 `fw.ajax`·`fw.upload`만 씁니다(직접 `fetch`를 쓰면 사용자 변경 감지 헤더 `X-Portal-User`가 빠짐). 백그라운드 폴링처럼 꼭 `fetch`를 써야 하면 `X-Portal-User: <meta name="fw-user">` 헤더를 붙이고 409면 화면을 새로 고칩니다. `USP_AUTH_SESSION_CHECK_EXEC`·`USP_AUTH_LOGOUT_EXEC`·`USP_AUTH_PWD_CHANGE_EXEC`를 덮어쓴 적이 있으면 프레임워크 쪽 기준으로 다시 합칩니다 |
+| `fw-v1.16.0` | 있음 (`TB_FILE` 열 1개·제약 1개, `USP_FILE_SAVE`, 시드 04·05·08) | **깨지는 변경**: `USP_FILE_SAVE`에 필수 파라미터 `@P_DETECTED_TYPE_CD`가 생겼습니다. 업로드는 `FileService.UploadAsync`만 씁니다(SP 직접 호출 금지). 배포 전 `db/ops/precheck-fw-v1.16.0.sql`이 0행이어야 합니다. 업무에서 `FILE_EXT`에 확장자를 추가했으면 `ATTR1`에 허용 형식(예: `XLSX,OOXML_ENC`)을 넣습니다. 본문 사진을 직접 내려주는 업무 코드는 `OpenInline` 대신 `OpenInlineAsync` |
 
 ### 8-2. 운영에서 알아 둘 것 (fw-v1.15.0)
 
 - IP 바인딩이 켜져 있으면 접속 중 IP가 바뀌는 사용자(무선 AP 이동, VPN 재연결, IPv4·IPv6 혼용)는 다시 로그인해야 합니다. 이런 민원이 많으면 `SESSION.BIND_IP`를 N으로 바꿉니다(브라우저 바인딩은 유지).
 - `HIJACK` 종료는 로그인 로그(접속기록 화면, 결과 "다른 브라우저·IP에서 온 세션 쿠키로 종료")에 요청 IP·브라우저와 함께 남습니다. 같은 사용자에게 반복되면 PC 악성코드·쿠키 유출을 점검합니다.
 - 토큰 교체 주기는 `SESSION.ROTATE_MINUTES`(0이면 끔). 교체 직전 토큰은 60초 동안만 받습니다.
+
+### 8-3. 첨부 형식 판정과 허용 형식 (fw-v1.16.0)
+
+- 판정 형식 코드: `PDF`, `JPEG`, `PNG`, `GIF`, `DOCX`, `XLSX`, `PPTX`, `DOCM`, `XLSM`, `PPTM`, `OOXML`, `HWPX`, `ZIP`, `DOC`, `XLS`, `PPT`, `HWP`, `OOXML_ENC`(비밀번호 건 docx/xlsx/pptx), `OLE`, `TEXT`, `MARKUP`(받지 않음), `EXE`(받지 않음), `BIN`.
+- 확장자별 허용 형식은 공통코드 `FILE_EXT`의 `ATTR1`(쉼표 구분)입니다. 비우거나 `ANY`면 `EXE`·`MARKUP`만 막습니다.
+- 매크로 문서(docm 등)를 docx로 이름만 바꾸면 `DOCM`으로 판정되어 거부됩니다. 매크로 문서를 받아야 하면 `docm` 확장자와 `ATTR1 = DOCM`을 따로 추가합니다.
+- 다운로드할 때마다 저장된 SHA-256을 확인합니다(`FILE.VERIFY_HASH`). `MSG.FILE_INTEGRITY` 오류가 나면 저장소 파일이 바뀐 것이므로 서버 로그(첨부 무결성 오류)의 파일 ID로 원인을 확인합니다.
+- 이전 버전에서 올린 파일은 `DETECTED_TYPE_CD`가 비어 있습니다(다운로드 해시 확인은 그대로 적용).

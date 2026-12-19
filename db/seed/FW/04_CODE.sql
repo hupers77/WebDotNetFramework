@@ -595,3 +595,31 @@ USING (VALUES
    ON T.[GROUP_CD] = S.[GROUP_CD] AND T.[CODE] = S.[CODE] AND T.[LANG_CD] = S.[LANG_CD]
 WHEN NOT MATCHED THEN INSERT ([GROUP_CD], [CODE], [LANG_CD], [CODE_NM]) VALUES (S.[GROUP_CD], S.[CODE], S.[LANG_CD], S.[CODE_NM]);
 GO
+
+-- fw-v1.16.0: 허용 확장자마다 내용으로 판정한 형식(FileTypeDetector) 중 받을 것을 ATTR1에 쉼표로 둔다.
+-- USP_FILE_SAVE가 서버가 판정한 형식이 이 목록에 있어야 저장한다(확장자만 바꾼 파일 거부). 관리자가 고친 값은 덮어쓰지 않는다.
+-- OOXML_ENC = 비밀번호를 건 docx/xlsx/pptx(내용으로는 어느 것인지 알 수 없음). ATTR1이 비었거나 ANY면 실행 파일·HTML만 막는다.
+UPDATE [FW].[TB_CODE_GROUP] SET [ATTR1_NM] = N'허용 내용 형식(쉼표 구분)' WHERE [GROUP_CD] = N'FILE_EXT' AND [ATTR1_NM] IS NULL;
+
+UPDATE C SET C.[ATTR1] = S.[TYPES]
+  FROM [FW].[TB_CODE] C
+  JOIN (VALUES
+    (N'pdf', N'PDF'),
+    (N'xlsx', N'XLSX,OOXML_ENC'),
+    (N'xls', N'XLS'),
+    (N'docx', N'DOCX,OOXML_ENC'),
+    (N'doc', N'DOC'),
+    (N'pptx', N'PPTX,OOXML_ENC'),
+    (N'ppt', N'PPT'),
+    (N'hwp', N'HWP'),
+    (N'hwpx', N'HWPX'),
+    (N'txt', N'TEXT'),
+    (N'csv', N'TEXT'),
+    (N'jpg', N'JPEG'),
+    (N'jpeg', N'JPEG'),
+    (N'png', N'PNG'),
+    (N'gif', N'GIF'),
+    (N'zip', N'ZIP')
+  ) AS S ([CODE], [TYPES]) ON C.[CODE] = S.[CODE]
+ WHERE C.[GROUP_CD] = N'FILE_EXT' AND C.[ATTR1] IS NULL;
+GO

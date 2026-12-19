@@ -26,6 +26,8 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
     private const string StoredPath = "2026/10/0123456789abcdef0123456789abcdef";
     private const string ImagePath = "2026/10/fedcba9876543210fedcba9876543210";
     private static readonly byte[] PdfBytes = [.. "%PDF-1.7\n"u8, .. new byte[50]];
+    private static string Sha(byte[] bytes) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[30]];
     private readonly PortalWebFactory _web;
 
@@ -42,10 +44,10 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
             : new object[] { new List<FileGroupDto>(), new List<FileItemDto>() });
         web.Sp.Returns("FW.USP_FILE_GET", p => (long)p["P_FILE_ID"]! switch
         {
-            FileId => new StoredFileDto { FileId = FileId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "견적서 최종.pdf", FileExt = "pdf", StoredPath = StoredPath },
-            ImageId => new StoredFileDto { FileId = ImageId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "현장.png", FileExt = "png", StoredPath = ImagePath, ContentHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(PngBytes)) },
-            OwnFileId => new StoredFileDto { FileId = OwnFileId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "내 파일.pdf", FileExt = "pdf", StoredPath = StoredPath, RegId = OwnUser },
-            HiddenFileId => new StoredFileDto { FileId = HiddenFileId, FileGroupId = HiddenGroupId, ProgramId = Program, OrgFileNm = "비밀글 첨부.png", FileExt = "png", StoredPath = ImagePath },
+            FileId => new StoredFileDto { FileId = FileId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "견적서 최종.pdf", FileExt = "pdf", StoredPath = StoredPath, ContentHash = Sha(PdfBytes) },
+            ImageId => new StoredFileDto { FileId = ImageId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "현장.png", FileExt = "png", StoredPath = ImagePath, ContentHash = Sha(PngBytes) },
+            OwnFileId => new StoredFileDto { FileId = OwnFileId, FileGroupId = GroupId, ProgramId = Program, OrgFileNm = "내 파일.pdf", FileExt = "pdf", StoredPath = StoredPath, RegId = OwnUser, ContentHash = Sha(PdfBytes) },
+            HiddenFileId => new StoredFileDto { FileId = HiddenFileId, FileGroupId = HiddenGroupId, ProgramId = Program, OrgFileNm = "비밀글 첨부.png", FileExt = "png", StoredPath = ImagePath, ContentHash = Sha(PngBytes) },
             _ => null,
         });
         // 기록 단위 권한: GroupId는 남이 만든 공개 묶음, OwnGroupId는 내 묶음, HiddenGroupId는 볼 수 없는 글(비밀글 등)의 묶음
