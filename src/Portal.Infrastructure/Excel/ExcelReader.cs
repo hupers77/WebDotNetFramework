@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -56,6 +58,8 @@ public static class ExcelReader
         }
 
         content.Position = 0;
+        RejectDtd(content);
+        content.Position = 0;
         try
         {
             using var document = SpreadsheetDocument.Open(content, false, new OpenSettings { MaxCharactersInPart = MaxCharactersInPart });
@@ -68,6 +72,55 @@ public static class ExcelReader
         }
         catch (Exception ex) when (ex is OpenXmlPackageException or InvalidDataException or FormatException or System.Xml.XmlException or IOException or InvalidOperationException)
         {
+            throw new BizException(ExcelMessageKeys.Invalid);
+        }
+    }
+
+    /// <summary>파일 안 XML 묶음 수 한도 (보통 엑셀 파일은 수십 개).</summary>
+    private const int MaxEntries = 10_000;
+
+    /// <summary>
+    /// DOCTYPE(DTD)이 든 XML·관계(.rels) 파트가 있으면 거절한다 (2026-12 보안 점검 #22, XXE).
+    /// OpenXml SDK 3.5.1은 관계 파트에 형식이 잘못된 주소가 있으면 그 파트를 DTD를 처리하는 방식으로 먼저 다시 읽는다
+    /// (외부 개체는 불러오지 않지만 개체 확장으로 CPU·메모리를 쓸 수 있다). 그래서 열기 전에 직접 확인한다.
+    /// DTD는 첫 요소 앞에만 올 수 있으므로 각 파트는 첫 요소까지만 읽는다.
+    /// </summary>
+    internal static void RejectDtd(Stream content)
+    {
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = MaxCharactersInPart,
+            CloseInput = true,
+        };
+
+        try
+        {
+            using var zip = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+            if (zip.Entries.Count > MaxEntries)
+            {
+                throw new BizException(ExcelMessageKeys.Invalid);
+            }
+
+            foreach (var entry in zip.Entries)
+            {
+                var ext = Path.GetExtension(entry.FullName);
+                if (!ext.Equals(".rels", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".xml", StringComparison.OrdinalIgnoreCase)
+                    && !ext.Equals(".vml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                using var reader = XmlReader.Create(entry.Open(), settings);
+                while (reader.Read() && reader.NodeType != XmlNodeType.Element)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is XmlException or InvalidDataException or IOException)
+        {
+            // DOCTYPE이면 XmlException(DtdProcessing.Prohibit), 깨진 압축 파일이면 InvalidDataException
             throw new BizException(ExcelMessageKeys.Invalid);
         }
     }

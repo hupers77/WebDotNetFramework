@@ -117,10 +117,16 @@ public static class PortalWebExtensions
     }
 
     /// <summary>
-    /// 미들웨어 순서: 오류 화면 → HSTS(운영) → 보안 헤더 → 정적 파일(wwwroot, 디자인 프로필 /profile) → 라우팅 → 접근 기록 → 인증 → Rate Limit → 권한(필터) → Controller.
+    /// 미들웨어 순서: (믿는 프록시 설정 시) 전달 헤더 → 오류 화면 → HSTS(운영) → 보안 헤더 → 정적 파일(wwwroot, 디자인 프로필 /profile) → 라우팅 → 접근 기록 → 인증 → Rate Limit → 권한(필터) → Controller.
     /// </summary>
     public static WebApplication UsePortalWeb(this WebApplication app)
     {
+        // 앞단 프록시 뒤라면 실제 클라이언트 IP로 바꾼다. 설정이 없으면 붙이지 않는다 (Portal:ForwardedHeaders)
+        if (ForwardedHeadersSetup.Build(app.Configuration) is { } forwarded)
+        {
+            app.UseForwardedHeaders(forwarded);
+        }
+
         app.UseExceptionHandler("/Error");
         app.UseStatusCodePagesWithReExecute("/Error/{0}");
         if (!app.Environment.IsDevelopmentLike())
