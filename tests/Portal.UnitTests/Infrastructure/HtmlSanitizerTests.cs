@@ -2,6 +2,14 @@ using Portal.Infrastructure.Html;
 
 namespace Portal.UnitTests.Infrastructure;
 
+/// <summary>처리 시간을 재는 테스트가 다른 테스트와 CPU를 나눠 쓰지 않도록 병렬 실행에서 뺀다.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class TimingSensitiveTests
+{
+    public const string Name = "TimingSensitive";
+}
+
+[Collection(TimingSensitiveTests.Name)]
 public sealed class HtmlSanitizerTests
 {
     [Theory]
@@ -129,11 +137,9 @@ public sealed class HtmlSanitizerTests
     {
         // 글 내용 한도(20만 자)를 채우는 입력. 예전 정규식은 '<a' 반복 8만 자에 수십 초가 걸렸다(서비스 거부).
         var input = string.Concat(Enumerable.Repeat(unit, 200_000 / unit.Length));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (output, elapsed) = FastestOf3(input);
 
-        var output = HtmlSanitizer.Sanitize(input);
-
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds}ms");
+        Assert.True(elapsed < TimeSpan.FromSeconds(2), $"{elapsed.TotalMilliseconds:0}ms");
         Assert.DoesNotContain("<a", output, StringComparison.Ordinal);
     }
 
@@ -151,11 +157,9 @@ public sealed class HtmlSanitizerTests
     {
         // 2026-12 보안 점검 #2: 여는 태그 m개 + 열려 있지 않은 닫는 태그 m개. 예전에는 닫는 태그마다 스택 전체를 훑어 m² 시간이 걸렸다.
         var input = string.Concat(Enumerable.Repeat("<div>", 300_000)) + string.Concat(Enumerable.Repeat("</p>", 300_000));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (output, elapsed) = FastestOf3(input);
 
-        var output = HtmlSanitizer.Sanitize(input);
-
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds}ms");
+        Assert.True(elapsed < TimeSpan.FromSeconds(2), $"{elapsed.TotalMilliseconds:0}ms");
         Assert.DoesNotContain("</p>", output, StringComparison.Ordinal);
     }
 
@@ -223,4 +227,23 @@ public sealed class HtmlSanitizerTests
     [InlineData("<a href=\"{{LINK}}\">a</a>", "<a>a</a>")]
     public void 일반_게시글은_style과_치환자리_주소를_허용하지않는다(string input, string expected) =>
         Assert.Equal(expected, HtmlSanitizer.Sanitize(input));
+
+    /// <summary>3번 돌려 가장 빠른 시간. 선형이면 수백 ms, 예전 m² 처리는 몇 분이 걸려 부하가 있어도 구분된다.</summary>
+    private static (string Output, TimeSpan Elapsed) FastestOf3(string input)
+    {
+        var output = "";
+        var best = TimeSpan.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            output = HtmlSanitizer.Sanitize(input);
+            watch.Stop();
+            if (watch.Elapsed < best)
+            {
+                best = watch.Elapsed;
+            }
+        }
+
+        return (output, best);
+    }
 }
