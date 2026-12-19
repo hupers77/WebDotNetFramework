@@ -60,7 +60,7 @@ public sealed partial class BoardController(IBoardService boards, CurrentPermiss
         PostDetail detail;
         try
         {
-            detail = await boards.GetPostAsync(id, countView: true, manager, HttpContext.RequestAborted);
+            detail = await boards.GetPostAsync(id, board.BoardCd, countView: true, manager, HttpContext.RequestAborted);
         }
         catch (BizException ex) when (ex.MessageKey == MessageKeys.NotFound)
         {
@@ -103,7 +103,7 @@ public sealed partial class BoardController(IBoardService boards, CurrentPermiss
             PostDto? parentPost = null;
             if (id is { } postId)
             {
-                existing = await boards.GetPostAsync(postId, countView: false, manager, cancel);
+                existing = await boards.GetPostAsync(postId, board.BoardCd, countView: false, manager, cancel);
                 if (!string.Equals(existing.Post.BoardCd, board.BoardCd, StringComparison.OrdinalIgnoreCase)
                     || !(manager || (existing.Post.MineYn == "Y" && granted.Can(board.ProgramId, FuncCodes.Create))))
                 {
@@ -120,7 +120,7 @@ public sealed partial class BoardController(IBoardService boards, CurrentPermiss
                         return NotFound();
                     }
 
-                    parentPost = (await boards.GetPostAsync(parentId, countView: false, manager, cancel)).Post;
+                    parentPost = (await boards.GetPostAsync(parentId, board.BoardCd, countView: false, manager, cancel)).Post;
                     if (!string.Equals(parentPost.BoardCd, board.BoardCd, StringComparison.OrdinalIgnoreCase))
                     {
                         return NotFound();

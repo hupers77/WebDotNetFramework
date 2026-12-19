@@ -132,6 +132,9 @@ public static class ConfigKeys
     /// <summary>처리한 가입 신청의 이메일 보관 기간(일). 데이터 정리 작업(SP)이 읽는다.</summary>
     public const string PartnerJoinKeepDays = "PARTNER.JOIN_KEEP_DAYS";
 
+    /// <summary>회사 하나의 처리 대기 가입 신청 최대 건수 (넘으면 신청 거절). SP가 읽는다.</summary>
+    public const string PartnerJoinMaxPending = "PARTNER.JOIN_MAX_PENDING";
+
     /// <summary>협력사 계정 만료 사전 안내 (기한 며칠 전, 0 = 안내 안 함).</summary>
     public const string PartnerExpireNoticeDays = "PARTNER.EXPIRE_NOTICE_DAYS";
 
@@ -206,6 +209,9 @@ public static class ConfigKeys
 
     /// <summary>포털 알림 보관 기간(일). 지나면 정리 작업이 지운다.</summary>
     public const string NotifyKeepDays = "NOTIFY.KEEP_DAYS";
+
+    /// <summary>업무 개인정보 기본 보관 기간(일, 0 = 파기 안 함). 업무 파기 작업이 <c>FW.UFN_PII_PURGE_BEFORE</c>로 읽는다.</summary>
+    public const string PiiRetentionDays = "PII.RETENTION_DAYS";
 
     /// <summary>점검 모드: Y면 관리자만 접속.</summary>
     public const string SysMaintenanceMode = "SYS.MAINTENANCE_MODE";

@@ -193,6 +193,21 @@ public sealed class PartnerJoinTests(DbFixture fixture)
     }
 
     [Fact]
+    public async Task 회사의_처리대기_신청이_상한에_이르면_신청거부()
+    {
+        // 2026-12 보안 점검 #29: 로그인 전 화면이라 IP당 횟수 제한만으로는 승인자 알림·메일이 끝없이 쌓일 수 있었다
+        await using var db = await fixture.BeginAsync();
+        await SeedPartnerAsync(db);
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = '2' WHERE CONFIG_KEY = 'PARTNER.JOIN_MAX_PENDING'");
+        await RequestAsync(db, "it.ptn.one");
+        await RequestAsync(db, "it.ptn.two");
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => RequestAsync(db, "it.ptn.three"));
+
+        Assert.Equal(PartnerJoinMessageKeys.PendingLimit, ex.MessageKey);
+    }
+
+    [Fact]
     public async Task 반려사유없음_거부()
     {
         await using var db = await fixture.BeginAsync();

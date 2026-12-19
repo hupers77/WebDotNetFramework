@@ -1,6 +1,7 @@
 -- 협력사 계정 가입 신청 (로그인 전 화면). 비밀번호 규칙·이메일 형식은 애플리케이션이 확인하고 해시·암호문만 넘긴다.
 -- 회사는 사업자등록번호로 찾는다: 사용 중이고 계약 기간 안인 협력사 한 곳이어야 한다(없으면 담당 부서에 회사 등록을 요청한다).
 -- 희망 ID는 기존 계정, 처리 대기 중인 신청과 겹칠 수 없다(대소문자 구분 없음).
+-- 한 회사의 처리 대기 신청은 PARTNER.JOIN_MAX_PENDING(기본 20)건까지다(로그인 전 화면이라 알림·메일이 끝없이 쌓이지 않게, 2026-12 보안 점검 #29).
 -- 승인 권한(SYS_PARTNER_APPROVE:APPROVE)이 있는 사용자에게 TPL_PARTNER_SIGNUP_REQ 알림(포털·메일)을 같은 트랜잭션으로 보낸다.
 -- 결과: AFFECTED_CNT, NEW_KEY(신청 번호)
 CREATE PROCEDURE [FW].[USP_PARTNER_JOIN_SAVE]
@@ -45,6 +46,11 @@ BEGIN
        OR EXISTS (SELECT 1 FROM [FW].[TB_PARTNER_JOIN_REQ] WITH (UPDLOCK, HOLDLOCK)
                    WHERE [USER_ID] = LTRIM(RTRIM(@P_REQ_USER_ID)) AND [REQ_STAT_CD] = 'REQUESTED')
       THROW 50001, 'MSG.JOIN_ID_TAKEN', 1;
+
+    DECLARE @MAX_PENDING INT = ISNULL(TRY_CAST((SELECT [CONFIG_VAL] FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'PARTNER.JOIN_MAX_PENDING') AS INT), 20);
+    IF (SELECT COUNT(*) FROM [FW].[TB_PARTNER_JOIN_REQ] WITH (UPDLOCK, HOLDLOCK)
+         WHERE [COMPANY_CD] = @COMPANY_CD AND [REQ_STAT_CD] = 'REQUESTED') >= @MAX_PENDING
+      THROW 50005, 'MSG.JOIN_PENDING_LIMIT', 1;
 
     INSERT INTO [FW].[TB_PARTNER_JOIN_REQ]
       ([COMPANY_CD], [USER_ID], [USER_NM], [EMAIL_ENC], [LANG_CD], [PWD_HASH], [PWD_SALT], [REG_ID], [UPD_ID])

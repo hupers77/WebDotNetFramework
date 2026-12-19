@@ -187,11 +187,13 @@ Oct 21, 2026 · @사랑나무아빠
 | `MAIL.ALLOW_USER_FROM` | N | BOOL | N | 보내는 사용자의 이메일을 보내는 주소로 사용 (메일 서버가 허용해야 함. N이면 `MAIL.FROM`으로 보내고 그 사용자 주소는 회신 주소) |
 | `MSG.KEEP_DAYS` | 90 | INT | N | 발송을 마친 메일 대기열 보관 기간(일) |
 | `PARTNER.JOIN_KEEP_DAYS` | 30 | INT | N | 처리한 가입 신청의 이메일 보관 기간(일) |
+| `PARTNER.JOIN_MAX_PENDING` | 20 | INT | N | 회사 하나의 처리 대기 가입 신청 최대 건수(넘으면 신청 거절, 2026-12 보안 점검 #29) |
 | `PARTNER.EXPIRE_NOTICE_DAYS` | 7 | INT | N | 협력사 계정 만료 사전 안내 (기한 며칠 전, 0이면 안내 안 함) |
 | `JOB.HIST_KEEP_DAYS` | 365 | INT | N | 배치 작업 실행 이력 보관 기간(일) |
 | `LOG.RETENTION_YEARS` | 10 | INT | N | 접속기록·감사 로그 보관 기간 |
 | `LOG.ERROR_RETENTION_DAYS` | 365 | INT | N | 오류 로그 보관 기간 |
 | `LOG.SLOW_SP_MS` | 1000 | INT | N | 느린 SP 기준 |
+| `PII.RETENTION_DAYS` | 0 | INT | N | 업무 개인정보 기본 보관 기간(일). 0이면 파기하지 않음. 업무 파기 작업이 `FW.UFN_PII_PURGE_BEFORE`로 읽음(2026-12 보안 점검 #32) |
 | `SP.COMMAND_TIMEOUT_SEC` | 30 | INT | Y | SP 명령 타임아웃 |
 | `PDF.MAX_CONCURRENCY` | 4 | INT | Y | 동시 PDF 변환 수 |
 | `PDF.EDGE_PATH` | C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe | STRING | N | Edge 실행 파일 경로 |

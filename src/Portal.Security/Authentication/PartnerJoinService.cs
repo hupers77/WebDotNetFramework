@@ -32,6 +32,9 @@ public static class PartnerJoinMessageKeys
     /// <summary>이미 쓰고 있거나 신청 중인 ID (SP).</summary>
     public const string IdTaken = "MSG.JOIN_ID_TAKEN";
 
+    /// <summary>회사의 처리 대기 신청이 <c>PARTNER.JOIN_MAX_PENDING</c>건에 이름 (SP).</summary>
+    public const string PendingLimit = "MSG.JOIN_PENDING_LIMIT";
+
     /// <summary>반려 사유 필요 (SP).</summary>
     public const string RejectReasonRequired = "MSG.JOIN_REJECT_REASON";
 

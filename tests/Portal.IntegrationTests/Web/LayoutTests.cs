@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Portal.Core.Keys;
 using Portal.Framework.Web.Context;
 using Portal.Framework.Web.Navigation;
 using static Portal.IntegrationTests.Web.WebTestHttp;
@@ -123,6 +124,37 @@ public sealed partial class LayoutTests(PortalWebFactory web) : IClassFixture<Po
         var call = web.Sp.LastCall(MenuService.FavoriteSaveSp);
         Assert.Equal(1, call.Parameters["P_MENU_ID"]);
         Assert.Equal("Y", call.Parameters["P_FAVORITE_YN"]);
+    }
+
+    [Theory]
+    [InlineData(4, true)]   // 권한 없는 본사 전용 화면
+    [InlineData(2, true)]   // 폴더
+    [InlineData(999, true)] // 없는 메뉴
+    [InlineData(4, false)]  // 해제는 권한이 없어진 메뉴도 된다
+    public async Task 즐겨찾기_추가는_보이는_메뉴만(int menuId, bool favorite)
+    {
+        // 2026-12 보안 점검 #30: 예전에는 존재만 확인해 권한 없는 메뉴 ID도 저장되었다(메뉴 존재 여부 노출)
+        var token = web.SignIn("fav.guard", [Home, Screen]);
+        var (csrf, cookie) = await GetCsrfAsync(web.NewClient(token), "/");
+        var before = web.Sp.Calls.Count(c => c.SpName == MenuService.FavoriteSaveSp);
+        var request = Ajax(HttpMethod.Post, "/My/Favorite", new { menuId, favorite });
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+
+        var response = await web.NewClient(token, cookie).SendAsync(request, Ct);
+        var saved = web.Sp.Calls.Count(c => c.SpName == MenuService.FavoriteSaveSp) - before;
+
+        if (favorite)
+        {
+            var json = await JsonAsync(response);
+            Assert.False(json.GetProperty("success").GetBoolean());
+            Assert.Equal(MessageKeys.NotFound, json.GetProperty("error").GetProperty("code").GetString());
+            Assert.Equal(0, saved);
+        }
+        else
+        {
+            Assert.True((await JsonAsync(response)).GetProperty("success").GetBoolean());
+            Assert.Equal(1, saved);
+        }
     }
 
     [Fact]

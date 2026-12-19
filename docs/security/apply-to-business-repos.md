@@ -1,4 +1,6 @@
-# 2026-10 보안 점검 결과를 업무 저장소에 반영하는 방법
+# 보안 점검 결과를 업무 저장소에 반영하는 방법
+
+> 1~6장은 2026-10 점검(`fw-v1.2.0`), 7장은 2026-12 점검 조치(`fw-v1.10.0`~`fw-v1.14.0`)입니다.
 
 기준 시점: 2026-10-31. 대상 변경은 프레임워크 PR #66(보안 점검과 취약점 패치)과 PR #67(이 안내, 점검 skill, 버전 1.2.0)입니다. 점검 결과 전체는 [2026-10-security-audit.md](2026-10-security-audit.md)에 있습니다.
 
@@ -172,3 +174,64 @@ git grep -n -l "USP_FILE_GROUP_CONFIRM_EXEC" -- 'db/Portal.Database' ':!db/Porta
 - 프레임워크 파일에서 나온 취약점은 업무 저장소에서 고치지 않고 프레임워크 저장소에 올립니다(04 문서 1장 3번).
 
 사용법과 다른 사내 시스템에 쓰는 방법은 [web-security-audit 사용 안내](../../.claude/skills/web-security-audit/README.md)에 있습니다.
+
+## 7. 2026-12 보안 점검 조치 반영 (fw-v1.10.0 ~ fw-v1.14.0)
+
+점검 보고서는 [FINAL-REPORT.md](FINAL-REPORT.md), 조치 계획과 항목별 조치 버전은 [SECURITY-REMEDIATION.md](SECURITY-REMEDIATION.md) 6장에 있습니다. 태그는 버전마다 따로 붙어 있으므로 하나씩 병합해도 되고 `fw-v1.14.0` 한 번에 병합해도 됩니다. 2장 절차와 같습니다.
+
+### 7-1. 버전별로 업무 저장소가 할 일
+
+| 버전 | DB 재배포 | 업무 저장소가 할 일 |
+| --- | --- | --- |
+| `fw-v1.10.0` | 없음 | `ApiResult`를 돌려주거나 `[FromBody]`를 받는 업무 Action은 이제 헤더와 무관하게 잘못된 입력이면 400입니다. 화면이 보내지 않는 필드에 `[Required]`가 있으면 고칩니다 |
+| `fw-v1.11.0` | 없음 | 비밀값 설정(형식 SECRET)을 `GetString`으로 읽던 코드는 `GetProtected`로. `IPortalConfig`를 직접 구현한 테스트 대역에 `GetProtected` 추가. 메일 템플릿을 한 번씩 다시 저장 |
+| `fw-v1.12.0` | 있음 (SP 2개, 시드 04·05·08) | `sysadmin` 외에 화면 로그인하는 SYSTEM 계정이 있으면 `AUTH.SYSTEM_LOGIN_IDS`에 추가. 업무 화면에서 비밀번호를 바꾸면 `PasswordService.ChangeAsync(현재, 새, SessionCookie.Read(Request), ct)`. 점검 모드를 켜면 관리자 외 사용자는 바로 로그아웃됩니다 |
+| `fw-v1.13.0` | 없음 | 상대 쪽에 기록이 남는 GET 송신(EAI 보고·취소)은 `Idempotent: false`, 가능하면 POST. 프록시·L4 뒤 서버는 `appsettings.json`의 `Portal:ForwardedHeaders`에 장비 주소를 적고 허용 IP 목록을 실제 클라이언트 주소로 정리. 엑셀은 `ExcelReader`로만 엽니다 |
+| `fw-v1.14.0` | 있음 (SP 3개, 함수 1개, 시드 05·08) | **깨지는 변경**: `IBoardService.GetPostAsync`에 `boardCd` 인자가 둘째로 추가되었습니다(부르는 곳이 있으면 고침). 개인정보를 저장하는 업무는 7-3의 파기 작업을 만듭니다 |
+
+`USP_AUTH_PWD_CHANGE_EXEC`, `USP_AUTH_SESSION_CHECK_EXEC`(1.12.0), `USP_POST_GET`, `USP_COMMENT_SAVE`, `USP_PARTNER_JOIN_SAVE`(1.14.0)를 업무 저장소에서 덮어쓴 적이 있으면 프레임워크 쪽을 기준으로 다시 합칩니다.
+
+### 7-2. 업무 저장소에서 고칠 항목 (GAT)
+
+프레임워크에 코드가 없는 항목입니다. 자세한 내용은 [SECURITY-REMEDIATION.md](SECURITY-REMEDIATION.md) 2장(G-1~G-6)을 봅니다.
+
+| # | 할 일 |
+| --- | --- |
+| #14, #15, #27 | 일괄 통과·불통과·숨김 서비스에 건수 상한(1~200)을 서비스 코드로도 둡니다. `fw-v1.10.0`이 헤더 우회는 막지만 서비스 상한은 업무가 지켜야 합니다 |
+| #9, #10 | 반입·반출 이력 조회와 엑셀 내보내기에 최대 조회 기간(설정 키)과 총 건수 상한, 날짜 인덱스(레거시 DB 담당과 협의) |
+| #11 | 차량 개명·신규 등록 시 숨김 마스터가 끝나지 않은 이력을 가진 번호면 거절 |
+| #20, #21 | EAI 보고·취소는 POST + `Idempotent: false`. EAI 응답은 TLS(https 대상)와 요청 ID 확인으로 위조를 막습니다 |
+| #32 | 차량 연락처 등 개인정보의 보존 기간을 정하고 7-3의 파기 작업을 만듭니다 |
+
+### 7-3. 개인정보 파기 작업 만드는 법 (#32)
+
+프레임워크는 기준만 줍니다. 기본 보관 기간 설정 `PII.RETENTION_DAYS`(기본 0 = 파기 안 함)와, 이보다 오래된 것을 지우라는 기준 시각 함수 `FW.UFN_PII_PURGE_BEFORE(@설정키)`입니다. 업무 키(예: `GAT.VEHICLE_PII_DAYS`)를 주면 그 값을, 없으면 기본값을 씁니다. 기간이 0 이하면 NULL을 돌려주므로 보관 기간을 정하기 전에는 아무것도 지워지지 않습니다.
+
+```sql
+-- 업무 저장소: db/Portal.Database/GAT/StoredProcedures/USP_JOB_VEHICLE_PII_PURGE_EXEC.sql
+CREATE PROCEDURE [GAT].[USP_JOB_VEHICLE_PII_PURGE_EXEC]
+  @P_USER_ID VARCHAR(30) = NULL, @P_LANG_CD VARCHAR(5), @P_CLIENT_IP VARCHAR(45) = NULL
+AS
+BEGIN
+  SET NOCOUNT ON;
+  DECLARE @BEFORE DATETIME2(0) = [FW].[UFN_PII_PURGE_BEFORE]('GAT.VEHICLE_PII_DAYS'), @CNT INT = 0, @ROWS INT = 1;
+  IF @BEFORE IS NOT NULL
+    WHILE @ROWS > 0
+    BEGIN
+      UPDATE TOP (5000) [GAT].[TB_VEHICLE] SET [CONTACT_ENC] = NULL, [UPD_ID] = 'SYSTEM', [UPD_DT] = SYSUTCDATETIME()
+       WHERE [CONTACT_ENC] IS NOT NULL AND [UPD_DT] < @BEFORE;   -- 기준 날짜 컬럼은 업무가 정함
+      SET @ROWS = @@ROWCOUNT; SET @CNT += @ROWS;
+    END
+  SELECT @CNT AS [PROCESSED_CNT];
+END
+```
+
+- 작업 등록은 업무 시드에 `TB_JOB` 행(유형 `SP`, 대상 `GAT.USP_JOB_VEHICLE_PII_PURGE_EXEC`)을 추가합니다. Worker는 `스키마.USP_JOB_..._EXEC` 이름만 실행합니다.
+- 보관 기간 설정 키는 업무 시드 `05_CONFIG`에 넣고, 개인정보 처리방침의 기간과 맞춥니다.
+- 지운 건수는 작업 실행 이력에 남습니다. 지우기 전 값을 감사 로그에 남기지 않습니다(개인정보가 로그로 옮겨 가므로).
+
+### 7-4. 확인 순서
+
+1. 4장 1번(빌드·단위 테스트), DB 재배포가 있는 버전은 DB 통합 테스트까지.
+2. 개발 서버에서 로그인(일반·협력사·AD), 비밀번호 변경 후 다른 브라우저 세션 종료, 메일 발송(SMTP 계정 사용 시), 업무 엑셀 업로드, 업무 일괄 처리를 확인합니다.
+3. 6장의 `web-security-audit`로 업무 영역을 다시 점검합니다.
