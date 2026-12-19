@@ -50,6 +50,15 @@ public static class AuthMessageKeys
 
     /// <summary>인증번호를 메일로 보냈다는 안내.</summary>
     public const string OtpSent = "AUTH.OTP_SENT";
+
+    /// <summary>점검 중이라 관리자만 접속할 수 있음 (<c>SYS.MAINTENANCE_MODE</c>).</summary>
+    public const string Maintenance = "AUTH.MAINTENANCE";
+
+    /// <summary>다른 곳에서 비밀번호를 바꿔 이 세션이 종료됨.</summary>
+    public const string SessionPasswordChanged = "AUTH.SESSION_PWD_CHANGED";
+
+    /// <summary>2단계 인증 정책이 바뀌어 다시 로그인해야 함.</summary>
+    public const string SessionMfaRequired = "AUTH.SESSION_MFA_REQUIRED";
 }
 
 /// <summary>로그인 결과 코드 (공통코드 <c>LOGIN_RESULT</c>). 로그인 로그와 세션 종료 사유에 쓴다.</summary>
@@ -87,6 +96,15 @@ public static class LoginResultCodes
 
     /// <summary>로그인 중 계정이 잠기거나 사용 기간이 끝나 종료.</summary>
     public const string Disabled = "DISABLED";
+
+    /// <summary>다른 곳에서 비밀번호를 바꿔 종료.</summary>
+    public const string PasswordChanged = "PWD_CHANGED";
+
+    /// <summary>2단계 인증 없이 만든 세션인데 정책이 2단계 인증을 요구해 종료.</summary>
+    public const string MfaRequired = "MFA_REQUIRED";
+
+    /// <summary>점검 모드라 관리자 역할이 아닌 로그인·세션을 거부.</summary>
+    public const string Maintenance = "MAINTENANCE";
 }
 
 /// <summary>인증 방식 코드 (<c>AUTH_METHOD_CD</c>).</summary>

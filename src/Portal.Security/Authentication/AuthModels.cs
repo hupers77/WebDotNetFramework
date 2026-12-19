@@ -52,6 +52,9 @@ public sealed record SessionCheckResult(SessionUser? User, string? EndReasonCd)
         LoginResultCodes.Kicked => AuthMessageKeys.SessionKicked,
         LoginResultCodes.Timeout => AuthMessageKeys.SessionExpired,
         LoginResultCodes.Disabled => AuthMessageKeys.Expired,
+        LoginResultCodes.PasswordChanged => AuthMessageKeys.SessionPasswordChanged,
+        LoginResultCodes.MfaRequired => AuthMessageKeys.SessionMfaRequired,
+        LoginResultCodes.Maintenance => AuthMessageKeys.Maintenance,
         _ => null,
     };
 }

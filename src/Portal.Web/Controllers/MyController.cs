@@ -4,6 +4,7 @@ using Portal.Core.Errors;
 using Portal.Core.Keys;
 using Portal.Core.Localization;
 using Portal.Core.Results;
+using Portal.Framework.Web.Authentication;
 using Portal.Framework.Web.Authorization;
 using Portal.Framework.Web.Context;
 using Portal.Framework.Web.Mvc;
@@ -66,7 +67,8 @@ public sealed class MyController(
 
         try
         {
-            await passwords.ChangeAsync(form.CurrentPassword, form.NewPassword, HttpContext.RequestAborted);
+            // 다른 PC·브라우저의 세션은 끊고 지금 화면의 세션만 남긴다 (2026-12 보안 점검 #8)
+            await passwords.ChangeAsync(form.CurrentPassword, form.NewPassword, SessionCookie.Read(Request), HttpContext.RequestAborted);
         }
         catch (BizException ex)
         {

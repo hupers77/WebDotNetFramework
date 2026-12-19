@@ -273,4 +273,61 @@ public sealed class LoginTests(DbFixture fixture)
     }
 
     private sealed record VerifyResult(int CheckedCnt, long? BrokenLogId);
+
+    [Fact]
+    public async Task 비밀번호변경_다른세션은_PWD_CHANGED로끝나고_지금세션은유지()
+    {
+        // 2026-12 보안 점검 #8, #17
+        await using var db = await fixture.BeginAsync();
+        await SeedLoginUserAsync(db, "it.hong", Pwd);
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = 'ALLOW' WHERE CONFIG_KEY = 'SESSION.CONCURRENT_POLICY'");
+        AsAnonymous(db);
+        var auth = NewAuth(db);
+        var other = await auth.LoginAsync(Req("it.hong"));
+        var here = await auth.LoginAsync(Req("it.hong"));
+
+        db.AsUser("it.hong", "HQ", "EMP");
+        await NewPassword(db).ChangeAsync(Pwd, "Changed!2026b", here.SessionToken);
+
+        Assert.Equal(LoginResultCodes.PasswordChanged, (await auth.CheckSessionAsync(other.SessionToken)).EndReasonCd);
+        Assert.Equal(AuthMessageKeys.SessionPasswordChanged, (await auth.CheckSessionAsync(other.SessionToken)).EndMessageKey);
+        Assert.Equal("it.hong", (await auth.CheckSessionAsync(here.SessionToken)).User!.UserId);
+    }
+
+    [Fact]
+    public async Task 점검모드_관리자가아닌세션은_MAINTENANCE로끝나고_로그인도거부_관리자는가능()
+    {
+        // 2026-12 보안 점검 #12
+        await using var db = await fixture.BeginAsync();
+        await SeedLoginUserAsync(db, "it.hong", Pwd);
+        await SeedLoginUserAsync(db, "it.admin", Pwd, roles: "PORTAL_ADMIN");
+        AsAnonymous(db);
+        var auth = NewAuth(db, PasswordOnly());
+        var user = await auth.LoginAsync(Req("it.hong"));
+        var admin = await auth.LoginAsync(Req("it.admin"));
+
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = 'Y' WHERE CONFIG_KEY = 'SYS.MAINTENANCE_MODE'");
+
+        Assert.Equal(LoginResultCodes.Maintenance, (await auth.CheckSessionAsync(user.SessionToken)).EndReasonCd);
+        Assert.Equal("it.admin", (await auth.CheckSessionAsync(admin.SessionToken)).User!.UserId);
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_USER_SESSION WHERE USER_ID = 'it.hong' AND END_REASON_CD = 'MAINTENANCE'"));
+    }
+
+    [Theory]
+    [InlineData("PARTNER", "AUTH.PARTNER_MFA", null)]
+    [InlineData("EMP", "AUTH.ADMIN_MFA", "PORTAL_ADMIN")]
+    public async Task MFA정책을켜면_2단계인증없이만든세션은_MFA_REQUIRED로끝난다(string userType, string configKey, string? role)
+    {
+        await using var db = await fixture.BeginAsync();
+        await SeedLoginUserAsync(db, "it.mfa", Pwd, userTypeCd: userType, roles: role is null ? [] : [role]);
+        AsAnonymous(db);
+        var auth = NewAuth(db, PasswordOnly());
+        var login = await auth.LoginAsync(Req("it.mfa"));
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = 'N' WHERE CONFIG_KEY IN ('AUTH.PARTNER_MFA', 'AUTH.ADMIN_MFA')");
+        Assert.NotNull((await auth.CheckSessionAsync(login.SessionToken)).User);
+
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = 'Y' WHERE CONFIG_KEY = @K", ("@K", configKey));
+
+        Assert.Equal(LoginResultCodes.MfaRequired, (await auth.CheckSessionAsync(login.SessionToken)).EndReasonCd);
+    }
 }

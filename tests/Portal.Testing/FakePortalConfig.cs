@@ -25,6 +25,8 @@ public sealed class FakePortalConfig : IPortalConfig
         ["AUTH.PARTNER_MFA"] = "Y",
         ["AUTH.ADMIN_MFA"] = "Y",
         ["AUTH.AD_MFA"] = "Y",
+        ["AUTH.SYSTEM_LOGIN_IDS"] = "sysadmin",
+        ["SYS.MAINTENANCE_MODE"] = "N",
         ["MAIL.ENABLED"] = "N",
         ["MAIL.ALLOW_USER_FROM"] = "N",
         ["MAIL.SMTP_PORT"] = "587",
