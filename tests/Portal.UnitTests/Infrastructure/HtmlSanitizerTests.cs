@@ -189,4 +189,38 @@ public sealed class HtmlSanitizerTests
 
         return count;
     }
+
+    [Theory]
+    [InlineData("<p style=\"font-size:24px;letter-spacing:4px\"><strong>{0}</strong></p>", "<p style=\"font-size:24px;letter-spacing:4px\"><strong>{0}</strong></p>")]
+    [InlineData("<p><a href=\"{{LINK}}\">{{LINK}}</a></p>", "<p><a href=\"{{LINK}}\" rel=\"noopener noreferrer\" target=\"_blank\">{{LINK}}</a></p>")]
+    [InlineData("<p style=\"color:red;background:url(https://x/y)\">a</p>", "<p style=\"color:red\">a</p>")]
+    [InlineData("<p style=\"width:expression(alert(1))\">a</p>", "<p>a</p>")]
+    [InlineData("<p style=\"color:red&quot;;x:y\">a</p>", "<p>a</p>")]
+    public void 메일본문은_정해진_style과_치환자리_주소를_허용한다(string input, string expected) =>
+        Assert.Equal(expected, HtmlSanitizer.SanitizeMail(input));
+
+    [Theory]
+    [InlineData("<img src=x onerror&#61;alert(1)>글")]
+    [InlineData("<a href=\"javascript&#58;alert(1)\">글</a>")]
+    [InlineData("<a href=\"&#106;avascript:alert(1)\">글</a>")]
+    [InlineData("<img src=x\nonerror=alert(1)>글")]
+    [InlineData("<a href=\"jav\tascript:alert(1)\">글</a>")]
+    [InlineData("<a href=\"{{LINK}}x\">글</a>")]
+    [InlineData("&lt;script&gt;alert(1)&lt;/script&gt;글")]
+    public void 메일본문_엔티티_줄바꿈_탭으로_감춘_스크립트도_남지않는다(string input)
+    {
+        // 2026-12 보안 점검 #4·#6: 금지어 목록을 우회하던 입력
+        var output = HtmlSanitizer.SanitizeMail(input);
+
+        Assert.DoesNotContain("onerror", output, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("href", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("글", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<p style=\"color:red\">a</p>", "<p>a</p>")]
+    [InlineData("<a href=\"{{LINK}}\">a</a>", "<a>a</a>")]
+    public void 일반_게시글은_style과_치환자리_주소를_허용하지않는다(string input, string expected) =>
+        Assert.Equal(expected, HtmlSanitizer.Sanitize(input));
 }

@@ -125,4 +125,18 @@ public sealed class PortalConfigTests
             return Task.CompletedTask;
         }
     }
+
+    [Fact]
+    public async Task 비밀값은_GetProtected로만_읽는다()
+    {
+        // 2026-12 보안 점검 #13: 비밀값을 읽을 API가 없어 SMTP 비밀번호·LDAP 바인드 비밀번호를 쓸 수 없던 문제
+        SetConfig(("MAIL.SMTP_PASSWORD", "protected-text", "Y"), ("LDAP.BIND_PASSWORD", "", "Y"), ("SITE.NAME", "포털", "N"));
+        var config = await LoadedAsync();
+
+        Assert.Equal("protected-text", config.GetProtected("MAIL.SMTP_PASSWORD"));
+        Assert.Null(config.GetProtected("LDAP.BIND_PASSWORD"));
+        Assert.Null(config.GetProtected("NO.SUCH_KEY"));
+        Assert.Throws<ConfigValueException>(() => config.GetProtected("SITE.NAME"));
+        Assert.Throws<ConfigValueException>(() => config.GetString("MAIL.SMTP_PASSWORD"));
+    }
 }

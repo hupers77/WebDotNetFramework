@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Portal.Core.Errors;
 using Portal.Core.Keys;
 using Portal.Data;
+using Portal.Infrastructure.Html;
 using Portal.Infrastructure.Localization;
 using Portal.Web.Areas.Sys.Models;
 
@@ -47,6 +48,9 @@ public sealed partial class MsgTemplateAdminService(ISpExecutor sp, LangResource
     /// <inheritdoc />
     public async Task<MsgTemplateSaveResult> SaveAsync(MsgTemplateSaveRequest request, CancellationToken cancellationToken = default)
     {
+        // 본문은 메일 HTML 화이트리스트로 정제해 저장한다(2026-12 보안 점검 #4·#6: 금지어 목록은 엔티티·줄바꿈으로 우회된다).
+        // 금지어가 보이는 입력은 예전처럼 거절하고(관리자가 알 수 있게), 금지어 검사(IsSafeBody, SP)는 정제 뒤에도 한 번 더 건다.
+        var texts = request.Langs.Select(l => (l.LangCd, Subject: l.Subject.Trim(), Raw: l.Body, Body: HtmlSanitizer.SanitizeMail(l.Body.Trim()))).ToList();
         var known = langs.Languages.Select(l => l.LangCd).ToHashSet(StringComparer.Ordinal);
         var defaultLang = langs.Languages.FirstOrDefault(l => l.IsDefault)?.LangCd ?? LangResources.DefaultLang;
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -54,8 +58,8 @@ public sealed partial class MsgTemplateAdminService(ISpExecutor sp, LangResource
             && request.MailYn is "Y" or "N" && request.PortalYn is "Y" or "N" && request.UseYn is "Y" or "N"
             && (request.MailYn == "Y" || request.PortalYn == "Y")
             && (request.FromName is null || request.FromName.Trim().Length <= 100 && !request.FromName.Any(char.IsControl))
-            && request.Langs.Count > 0
-            && request.Langs.All(l => known.Contains(l.LangCd) && seen.Add(l.LangCd) && IsSafeSubject(l.Subject) && IsSafeBody(l.Body))
+            && texts.Count > 0
+            && texts.All(l => known.Contains(l.LangCd) && seen.Add(l.LangCd) && IsSafeSubject(l.Subject) && IsSafeBody(l.Raw) && IsSafeBody(l.Body))
             && seen.Contains(defaultLang);
         if (!ok)
         {
@@ -72,7 +76,7 @@ public sealed partial class MsgTemplateAdminService(ISpExecutor sp, LangResource
                 P_PORTAL_YN = request.PortalYn,
                 P_USE_YN = request.UseYn,
                 P_FROM_NAME = request.FromName?.Trim(),
-                P_LANGS_JSON = JsonSerializer.Serialize(request.Langs.Select(l => new { l.LangCd, Subject = l.Subject.Trim(), Body = l.Body.Trim() }), Json),
+                P_LANGS_JSON = JsonSerializer.Serialize(texts.Select(l => new { l.LangCd, l.Subject, l.Body }), Json),
             },
             cancellationToken);
         return new MsgTemplateSaveResult(saved.AffectedCnt);

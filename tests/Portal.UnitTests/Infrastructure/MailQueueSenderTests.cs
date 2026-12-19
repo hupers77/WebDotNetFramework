@@ -2,6 +2,7 @@ using System.Net.Mail;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Portal.Core.Config;
 using Portal.Data;
 using Portal.Infrastructure.Localization;
 using Portal.Infrastructure.Messaging;
@@ -185,6 +186,56 @@ public sealed class MailQueueSenderTests
 
             Sent.Add(message);
             return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task 설정형식오류는_키만_기록하고_계속한다()
+    {
+        _transport.Fail = new ConfigValueException("MAIL.SMTP_PORT", "정수 값이 없습니다");
+        _sp.Returns(MailQueueSender.ClaimSp, new List<MailQueueSender.QueuedMail> { Row(1) });
+
+        await Sender.RunOnceAsync();
+
+        Assert.Equal("CONFIG_MAIL.SMTP_PORT", Results()[0].Error);
+    }
+
+    [Fact]
+    public async Task SMTP비밀번호를_풀수없으면_원인을_기록한다()
+    {
+        _transport.Fail = new System.Security.Cryptography.CryptographicException("bad key");
+        _sp.Returns(MailQueueSender.ClaimSp, new List<MailQueueSender.QueuedMail> { Row(1) });
+
+        await Sender.RunOnceAsync();
+
+        Assert.Equal("SMTP_PASSWORD_UNREADABLE", Results()[0].Error);
+    }
+
+    [Fact]
+    public async Task SMTP계정이있으면_비밀값으로_비밀번호를_읽는다()
+    {
+        // 실제 전송기: 비밀번호를 GetString으로 읽으면 ConfigValueException, 비밀값 API로 읽으면 연결 단계(SmtpException)까지 간다
+        var config = new FakePortalConfig()
+            .Set("MAIL.SMTP_HOST", "127.0.0.1").Set("MAIL.SMTP_PORT", "1").Set("MAIL.SMTP_SSL", "N")
+            .Set("MAIL.FROM", "portal@example.com").Set("MAIL.SMTP_USER", "mailer")
+            .SetProtected("MAIL.SMTP_PASSWORD", "enc:pw");
+        var secrets = new PrefixSecrets();
+        var transport = new SmtpMailTransport(config, secrets);
+
+        await Assert.ThrowsAsync<SmtpException>(() => transport.SendAsync(new MailMessageData("to@example.com", "s", "<p>b</p>"), TestContext.Current.CancellationToken));
+        Assert.Equal("enc:pw", secrets.LastInput);
+    }
+
+    private sealed class PrefixSecrets : Portal.Core.Security.ISecretProtector
+    {
+        public string? LastInput { get; private set; }
+
+        public string Protect(string plainText) => "enc:" + plainText;
+
+        public string Unprotect(string protectedText)
+        {
+            LastInput = protectedText;
+            return protectedText[4..];
         }
     }
 }

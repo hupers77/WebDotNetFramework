@@ -39,6 +39,23 @@ public sealed class PortalConfig(IServiceScopeFactory scopeFactory) : IPortalCon
     }
 
     /// <inheritdoc />
+    public string? GetProtected(string key)
+    {
+        var entry = Find(key);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        if (!entry.Encrypted)
+        {
+            throw new ConfigValueException(key, "암호화되지 않은 값입니다 (GetString으로 읽는다)");
+        }
+
+        return string.IsNullOrEmpty(entry.Value) ? null : entry.Value;
+    }
+
+    /// <inheritdoc />
     public int GetInt(string key) =>
         int.TryParse(GetString(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? value
