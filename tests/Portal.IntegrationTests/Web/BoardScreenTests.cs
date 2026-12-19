@@ -239,6 +239,47 @@ public sealed class BoardScreenTests : IClassFixture<PortalWebFactory>
     }
 
     [Fact]
+    public async Task 저장_AJAX헤더없이_보내도_길이상한을_넘으면_400이고_SP를_부르지않는다()
+    {
+        // 2026-12 보안 점검 #1: Accept·X-Requested-With를 빼면 모델 검증(본문 20만 자)을 건너뛰던 문제
+        var token = _web.SignIn("bd.s.big", Writer);
+        var (csrf, cookie) = await GetCsrfAsync(_web.NewClient(token), "/");
+        var before = _web.Sp.Calls.Count(c => c.SpName == BoardService.SaveSp);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/Board/Test/Save")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new { title = "t", content = new string('a', 200_001) }),
+        };
+        request.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/html"));
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+
+        var response = await _web.NewClient(token, cookie).SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(before, _web.Sp.Calls.Count(c => c.SpName == BoardService.SaveSp));
+    }
+
+    [Fact]
+    public async Task 저장_공개대상은_1000개까지()
+    {
+        var token = _web.SignIn("bd.s.tg", Manager);
+        var targets = Enumerable.Range(0, 1001).Select(i => "C" + i).ToArray();
+
+        var response = await PostAsync(token, "/Board/Test/Save", new { title = "t", content = "<p>a</p>", targets });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(1000, HttpStatusCode.OK)]
+    [InlineData(1001, HttpStatusCode.BadRequest)]
+    public async Task 목록_쪽번호는_1000까지_AJAX헤더없이도_검사한다(int pageNo, HttpStatusCode expected)
+    {
+        var response = await GetAsync(_web.SignIn("bd.l.p" + pageNo, Reader), $"/Board/Test/List?pageNo={pageNo}");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
     public async Task 저장_입력검사_빈제목_빈내용은_업무오류()
     {
         var token = _web.SignIn("bd.s.bad", Writer);

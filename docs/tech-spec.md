@@ -19,6 +19,7 @@
 | `fw-v1.1.0` | `cd5a01d` | 2026-10-30 | 화면 디자인 개편, 게시판 서식 편집기·본문 사진, 차트 위젯 |
 | `fw-v1.2.0` | `491a95f` | 2026-10-31 | 보안 점검과 취약점 패치, .NET 10.0.14 (PR #66), 반영 안내·점검 skill·기술 스펙 (PR #67) |
 | `fw-v1.2.1` | `5248831` | 2026-10-31 | 쪽 나눔 없는 목록 조회, 레포트 요청 삭제 시각, 경로 시드 누락, 통합 테스트 정리 (PR #68). 태그가 가리키는 커밋의 어셈블리 버전은 아직 1.2.0이고, 1.2.1은 이 표기 정리 PR부터 |
+| `fw-v1.10.0` | (병합 후 태그) | 2026-12-19 | 2026-12 보안 점검 조치 1: API Action 입력 검증을 요청 헤더와 무관하게 적용, JSON 본문 요청은 JSON 요청으로 판단, HTML 필터 닫는 태그 처리 선형 시간·중첩 한도 100, 게시판 쪽 번호 1000·공개 대상 1000개 상한. DB 변경 없음. [조치 계획](security/SECURITY-REMEDIATION.md) |
 | `fw-v1.9.0` | (병합 후 태그) | 2026-12-19 | .NET 11 → .NET 10 되돌림 (SDK 10.0.405, `net10.0`, Microsoft 패키지 10.0.16, SqlPackage 170.6.60, `DOTNET_ROLL_FORWARD` 삭제). CA2026 수정은 유지. 기능·DB 변경 없음. [.NET 10 되돌림 안내](upgrade/rollback-net10.md) |
 | `fw-v1.8.0` | (태그 붙이지 않음, 철회) | 2026-11-25 | .NET 10 → .NET 11 (SDK 11.0.100, `net11.0`, Microsoft 패키지 11.0.0). `fw-v1.9.0`에서 되돌림. [.NET 11 이관 안내](upgrade/dotnet-11.md) |
 | `fw-v1.7.0` | (병합 후 태그) | 2026-11-09 | 샘플 프로필 `sample-dense`(Carbon 원칙), `sample-office`(Fluent 2 원칙), `sample-krds`(KRDS·KWCAG 원칙), Noto Sans KR 웹 글꼴(`wwwroot/fonts/noto-sans-kr`, OFL 1.1)을 `sample-hig`·`sample-krds`에 적용 |

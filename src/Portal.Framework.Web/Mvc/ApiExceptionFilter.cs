@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Logging;
 using Portal.Core.Errors;
 using Portal.Core.Keys;
@@ -52,9 +56,38 @@ public sealed partial class ApiExceptionFilter(ILogger<ApiExceptionFilter> logge
 /// <summary>
 /// Action이 돌려준 <see cref="ApiResult"/>에 추적 ID를 채우고, 모델 검증 실패를 400 + 첫 번째 검증 메시지로 바꾼다.
 /// 검증 특성의 <c>ErrorMessage</c>에는 <c>VAL.</c> 키를 쓴다.
+/// 검증은 요청 헤더와 관계없이 API Action(<see cref="IsApiAction"/>)이면 항상 적용한다. 헤더(<c>Accept</c>, <c>X-Requested-With</c>)만 빼고 보내
+/// 길이·개수 상한을 건너뛰는 일을 막는다(2026-12 보안 점검 #1). 화면 폼 Action은 JSON 요청일 때만 400으로 바꾸고, 아니면 서비스 검증에 맡긴다.
 /// </summary>
 public sealed class ApiResultFilter : IAsyncActionFilter, IResultFilter
 {
+    private static readonly ConcurrentDictionary<string, bool> ApiActions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// API Action인지: <see cref="ApiResult"/>(또는 그 Task)를 돌려주거나 요청 본문(<c>[FromBody]</c>)을 받는다.
+    /// 이런 Action은 화면을 다시 그리지 않으므로 잘못된 입력을 항상 400으로 돌려도 된다.
+    /// </summary>
+    internal static bool IsApiAction(ActionDescriptor action) => ApiActions.GetOrAdd(action.Id, _ =>
+    {
+        if (action.Parameters.Any(p => p.BindingInfo?.BindingSource == BindingSource.Body))
+        {
+            return true;
+        }
+
+        if (action is not ControllerActionDescriptor controller)
+        {
+            return false;
+        }
+
+        var type = controller.MethodInfo.ReturnType;
+        if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(Task<>) || type.GetGenericTypeDefinition() == typeof(ValueTask<>)))
+        {
+            type = type.GetGenericArguments()[0];
+        }
+
+        return typeof(ApiResult).IsAssignableFrom(type);
+    });
+
     /// <summary>메시지 키 형식인지 (대문자 구역.이름, 예: <c>MSG.INVALID_INPUT</c>).</summary>
     internal static bool IsMessageKey(string message) =>
         message.Length is > 2 and <= 100
@@ -65,7 +98,7 @@ public sealed class ApiResultFilter : IAsyncActionFilter, IResultFilter
     /// <inheritdoc />
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        if (!context.ModelState.IsValid && RequestKind.WantsJson(context.HttpContext.Request))
+        if (!context.ModelState.IsValid && (IsApiAction(context.ActionDescriptor) || RequestKind.WantsJson(context.HttpContext.Request)))
         {
             // 검증 특성의 메시지 키(MSG.INVALID_INPUT 등)만 돌려준다. JSON 변환 오류 같은 프레임워크 문구는
             // 내부 형식 이름·경로를 담고 있어(정보 노출) 일반 입력 오류로 바꾼다.

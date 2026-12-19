@@ -53,8 +53,8 @@ public sealed class PostSearch
     [StringLength(100, ErrorMessage = "MSG.INVALID_INPUT")]
     public string? Keyword { get; set; }
 
-    /// <summary>쪽 번호 (1부터).</summary>
-    [Range(1, 100000, ErrorMessage = "MSG.INVALID_INPUT")]
+    /// <summary>쪽 번호 (1부터, 최대 1000: 쪽 크기 100이면 앞 10만 건까지. 더 뒤는 검색으로 좁힌다).</summary>
+    [Range(1, 1000, ErrorMessage = "MSG.INVALID_INPUT")]
     public int PageNo { get; set; } = 1;
 
     /// <summary>쪽 크기.</summary>
@@ -231,7 +231,8 @@ public sealed class PostSaveRequest
     /// <summary>본문 사진 묶음 ID (편집기에서 넣은 사진, 첨부 목록에는 보이지 않는다).</summary>
     public long? ImageGroupId { get; set; }
 
-    /// <summary>공개 대상 회사 코드 (원글, 관리자만 반영). 비우면 모든 회사.</summary>
+    /// <summary>공개 대상 회사 코드 (원글, 관리자만 반영). 비우면 모든 회사. 최대 1000개.</summary>
+    [MaxLength(1000, ErrorMessage = "MSG.INVALID_INPUT")]
     public List<string>? Targets { get; set; }
 }
 

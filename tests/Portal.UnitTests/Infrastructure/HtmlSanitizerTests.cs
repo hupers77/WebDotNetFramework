@@ -145,4 +145,48 @@ public sealed class HtmlSanitizerTests
     [InlineData("<script>x</scriptx><b>남은 글</b>", "")]
     public void 따옴표안에_꺾쇠가_있으면_태그로_보지않고_글자로_남긴다(string input, string expected) =>
         Assert.Equal(expected, HtmlSanitizer.Sanitize(input));
+
+    [Fact]
+    public void 짝없는_닫는태그가_많아도_길이에_비례한_시간에_끝난다()
+    {
+        // 2026-12 보안 점검 #2: 여는 태그 m개 + 열려 있지 않은 닫는 태그 m개. 예전에는 닫는 태그마다 스택 전체를 훑어 m² 시간이 걸렸다.
+        var input = string.Concat(Enumerable.Repeat("<div>", 300_000)) + string.Concat(Enumerable.Repeat("</p>", 300_000));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var output = HtmlSanitizer.Sanitize(input);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds}ms");
+        Assert.DoesNotContain("</p>", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 중첩한도를_넘는_여는태그는_지우고_글자는_남긴다()
+    {
+        var depth = HtmlSanitizer.MaxDepth + 20;
+        var input = string.Concat(Enumerable.Repeat("<b>", depth)) + "글" + string.Concat(Enumerable.Repeat("</b>", depth));
+
+        var output = HtmlSanitizer.Sanitize(input);
+
+        Assert.Equal(HtmlSanitizer.MaxDepth, CountOf(output, "<b>"));
+        Assert.Equal(HtmlSanitizer.MaxDepth, CountOf(output, "</b>"));
+        Assert.Contains("글", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<b><i>글</b>뒤</i>", "<b><i>글</i></b>뒤")]
+    [InlineData("<div><p>a<div>b</p>c</div>", "<div><p>a<div>b</div></p>c</div>")]
+    [InlineData("<p>a</b>b</p>", "<p>ab</p>")]
+    public void 엇갈린_닫는태그는_열린순서대로_닫는다(string input, string expected) =>
+        Assert.Equal(expected, HtmlSanitizer.Sanitize(input));
+
+    private static int CountOf(string text, string value)
+    {
+        var count = 0;
+        for (var at = text.IndexOf(value, StringComparison.Ordinal); at >= 0; at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
 }
