@@ -198,6 +198,20 @@ public sealed class OutboundApiClientTests : IDisposable
     }
 
     [Fact]
+    public async Task GET이라도_멱등이_아니라고_표시하면_재시도하지_않는다()
+    {
+        // 2026-12 보안 점검 #20: 상대 쪽에 기록이 남는 GET(예: EAI 보고·취소)이 5xx 뒤 다시 나가 중복 기록되던 문제
+        _handler.Enqueue(HttpStatusCode.BadGateway, "x");
+        _handler.Enqueue(HttpStatusCode.OK, "late");
+
+        var response = await _client.SendAsync(new OutboundRequest("ERP", HttpMethod.Get, "/report", Idempotent: false), Ct);
+
+        Assert.Equal(502, response.StatusCode);
+        Assert.Equal(1, response.Attempts);
+        Assert.Single(_handler.Requests);
+    }
+
+    [Fact]
     public async Task 클라이언트오류_4xx는_재시도하지_않고_그대로_돌려준다_연속_실패에_넣지_않는다()
     {
         for (var i = 0; i < OutboundCircuitBreaker.Threshold + 1; i++)

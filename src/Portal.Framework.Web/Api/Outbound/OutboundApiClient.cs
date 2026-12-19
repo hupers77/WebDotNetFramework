@@ -12,8 +12,12 @@ namespace Portal.Framework.Web.Api.Outbound;
 /// <param name="Method">HTTP 메서드.</param>
 /// <param name="Path">대상 기본 주소 뒤에 붙는 경로(쿼리 포함). 절대 주소나 <c>..</c>은 허용하지 않는다.</param>
 /// <param name="JsonBody">JSON 본문 (없으면 null).</param>
-/// <param name="Idempotent">같은 요청을 다시 보내도 결과가 같다고 보장하면 true (POST도 재시도). GET·HEAD·PUT·DELETE는 기본으로 재시도한다.</param>
-public sealed record OutboundRequest(string TargetKey, HttpMethod Method, string Path, string? JsonBody = null, bool Idempotent = false);
+/// <param name="Idempotent">
+/// 재시도 여부. null(기본)이면 메서드로 정한다: GET·HEAD·PUT·DELETE·OPTIONS는 재시도, 그 밖(POST 등)은 1번만.
+/// true면 메서드와 상관없이 재시도(상대가 중복을 걸러 줄 때), false면 메서드와 상관없이 1번만 보낸다
+/// (GET이라도 상대 쪽에 기록이 남는 호출, 2026-12 보안 점검 #20).
+/// </param>
+public sealed record OutboundRequest(string TargetKey, HttpMethod Method, string Path, string? JsonBody = null, bool? Idempotent = null);
 
 /// <summary>송신 응답. 본문은 <see cref="OutboundApiClient.MaxResponseBytes"/>까지만 읽는다.</summary>
 /// <param name="StatusCode">HTTP 상태 코드 (4xx·5xx도 그대로 돌려준다).</param>
@@ -108,8 +112,7 @@ public sealed class OutboundApiClient(
         }
 
         var secret = target.AuthSecretEnc is null ? null : Unprotect(target.AuthSecretEnc);
-        var retriable = request.Idempotent || request.Method == HttpMethod.Get || request.Method == HttpMethod.Head
-            || request.Method == HttpMethod.Put || request.Method == HttpMethod.Delete || request.Method == HttpMethod.Options;
+        var retriable = request.Idempotent ?? IsIdempotentMethod(request.Method);
         var attempts = retriable ? target.RetryCount + 1 : 1;
         var client = httpClients.CreateClient(target.AllowPrivate ? PrivateClientName : PublicClientName);
 
@@ -175,6 +178,10 @@ public sealed class OutboundApiClient(
             });
         }
     }
+
+    private static bool IsIdempotentMethod(HttpMethod method) =>
+        method == HttpMethod.Get || method == HttpMethod.Head || method == HttpMethod.Put
+        || method == HttpMethod.Delete || method == HttpMethod.Options;
 
     internal static bool IsRetryableStatus(int status) => status >= 500 || status is 408 or 429;
 

@@ -73,6 +73,58 @@ public sealed class ExcelReaderTests
     }
 
     [Theory]
+    [InlineData("xl/_rels/workbook.xml.rels")]
+    [InlineData("_rels/.rels")]
+    [InlineData("xl/workbook.xml")]
+    public void DOCTYPE이_든_파트가_있으면_열지_않고_업무오류(string partName)
+    {
+        // 2026-12 보안 점검 #22: SDK가 관계 파트를 읽을 때 DTD를 처리해 외부 개체(XXE)를 불러올 수 있었다
+        using var stream = WithDoctype(Written(new Item("A", "가", 1, default)), partName);
+
+        // SDK가 열기 전에 직접 거절해야 한다 (SDK도 결국 거절하지만 그 전에 DTD를 처리하는 경로가 있다)
+        var ex = Assert.Throws<BizException>(() => ExcelReader.RejectDtd(stream));
+        Assert.Equal(ExcelMessageKeys.Invalid, ex.MessageKey);
+
+        stream.Position = 0;
+        Assert.Equal(ExcelMessageKeys.Invalid, Assert.Throws<BizException>(() => ExcelReader.Read(stream, 10)).MessageKey);
+    }
+
+    [Fact]
+    public void DOCTYPE이_없는_정상_파일은_확인을_통과한다()
+    {
+        using var stream = Written(new Item("A", "가", 1, default));
+
+        ExcelReader.RejectDtd(stream);
+    }
+
+    /// <summary>지정한 파트 맨 앞(XML 선언 뒤)에 DOCTYPE을 끼운다. 외부 개체가 없는 DTD라도 거절해야 한다.</summary>
+    private static MemoryStream WithDoctype(Stream source, string partName)
+    {
+        var copy = new MemoryStream();
+        source.CopyTo(copy);
+        using (var zip = new System.IO.Compression.ZipArchive(copy, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = zip.GetEntry(partName) ?? throw new InvalidOperationException(partName);
+            string xml;
+            using (var reader = new StreamReader(entry.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            entry.Delete();
+            var declEnd = xml.StartsWith("<?xml", StringComparison.Ordinal) ? xml.IndexOf("?>", StringComparison.Ordinal) + 2 : 0;
+            var root = xml[declEnd..].TrimStart();
+            var rootName = root[1..root.IndexOfAny([' ', '>', '/'])];
+            xml = xml[..declEnd] + $"<!DOCTYPE {rootName} [<!ENTITY x \"y\">]>" + root;
+            using var writer = new StreamWriter(zip.CreateEntry(partName).Open());
+            writer.Write(xml);
+        }
+
+        copy.Position = 0;
+        return copy;
+    }
+
+    [Theory]
     [InlineData("A1", 0)]
     [InlineData("Z9", 25)]
     [InlineData("AB12", 27)]

@@ -131,7 +131,7 @@ Controller에는 업무 로직을 두지 않습니다. 사용자 ID·언어·IP�
 **엑셀 업로드**: 내려받은 엑셀을 그대로 업로드 양식으로 씁니다(같은 컬럼 정의를 내보내기와 업로드가 함께 씁니다). 순서는 양식 받기 → 입력 → 업로드(미리보기) → 그리드 확인 → 저장입니다.
 
 1. 버튼은 `<fw-button func="UPLOAD" text-key="BTN.UPLOAD">`과 숨긴 `<input type="file" accept=".xlsx">`로 그리고, `fw.upload(url, file)`로 올립니다.
-2. Action은 `[HttpPost, Func(FuncCodes.Upload)]`로 열고 `IFormFile` 크기를 `FILE.MAX_SIZE_MB`로 확인합니다. Service는 `ExcelReader.Read(stream, 최대행수)`로 첫 시트를 읽습니다. 형식이 아닌 파일, 행 수 초과는 업무 오류가 됩니다.
+2. Action은 `[HttpPost, Func(FuncCodes.Upload)]`로 열고 `IFormFile` 크기를 `FILE.MAX_SIZE_MB`로 확인합니다. Service는 `ExcelReader.Read(stream, 최대행수)`로 첫 시트를 읽습니다. 형식이 아닌 파일, 행 수 초과, DOCTYPE(DTD)이 든 XML 파트가 있는 파일은 업무 오류가 됩니다. 엑셀 파일은 다른 라이브러리로 직접 열지 말고 `ExcelReader`를 씁니다.
 3. Service는 머리글을 양식과 맞춰 보고(모르는 머리글이면 `MSG.EXCEL_HEADER_MISMATCH`), 행마다 저장 검증과 같은 규칙으로 검사해 **추가(I)·수정(U) 행과 행별 오류**를 돌려줍니다. 미리보기는 저장하지 않습니다.
 4. 화면은 `grid.applyChanges(rows, 키필드)`로 행을 그리드에 반영하고 오류 목록을 보여 줍니다. 사용자가 확인한 뒤 저장 버튼으로 저장하며, 저장 Action이 행 상태별 권한과 값을 다시 검사합니다.
 
@@ -337,10 +337,11 @@ SP 오류 번호 대역: `FW` 50001\~50999, `BRD` 51000\~51999, `RPT` 52000\~529
 - 토큰: `POST /api/v1/token` (OAuth2 Client Credentials, `application/x-www-form-urlencoded` 또는 Basic 인증), 유효 시간 `API.TOKEN_MINUTES`. 서명 키는 설정 `Api:SigningKey`(Base64, 32바이트 이상)로 환경 변수 `Api__SigningKey` 또는 비밀 저장소에만 넣습니다. 운영에서 비어 있으면 API 호출 때 오류가 납니다(개발·테스트는 임의 키).
 - 오류 형식: 관문이 막은 요청은 위 형식의 JSON(`invalid_token` 401, `access_denied`/`insufficient_scope` 403, `too_many_requests` 429 + `Retry-After`)입니다. 토큰 발급 실패만 OAuth2 형식(`error`, `error_description`)입니다.
 - 클라이언트 설정(사용 중지, 허용 코드·IP)은 최대 30초 뒤 반영됩니다.
+- 앞단 프록시·부하 분산기 뒤에 둔 서버는 `appsettings.json`의 `Portal:ForwardedHeaders:KnownProxies`(IP 목록) 또는 `KnownNetworks`(CIDR 목록)에 그 장비 주소를 적습니다. 그래야 API 허용 IP, 협력사 허용 IP, 로그인·토큰 횟수 제한, 접근 기록이 실제 클라이언트 IP를 봅니다. 적힌 주소에서 온 요청의 `X-Forwarded-For` 마지막 값만 믿고, 비워 두면(기본) 헤더를 무시합니다. 잘못된 주소를 적으면 기동하지 않습니다(fw-v1.13.0, 2026-12 보안 점검 #18, #19).
 
 **송신 API 쓰는 법**: 외부 시스템을 호출할 때는 주소를 코드에 쓰지 않고, 외부 연계 > 송신 대상 화면(`TB_API_OUTBOUND`)에 등록한 대상 키로 `IOutboundApiClient.SendAsync(new OutboundRequest("ERP", HttpMethod.Get, "/orders?id=7"))`를 부릅니다. 주소는 `기본 주소 + 경로`로 만들어지고 대상 밖으로 나가는 경로(절대 주소, `..`)는 거부됩니다.
 - 인증(BASIC, BEARER, API_KEY 헤더)·제한 시간은 등록값을 따르고, 인증 비밀값은 암호화되어 저장되며 화면에 다시 나오지 않습니다.
-- 재시도는 GET·HEAD·PUT·DELETE처럼 다시 보내도 되는 호출에만 적용됩니다. POST를 재시도하려면 상대 시스템이 중복 요청을 걸러 줄 때만 `Idempotent: true`를 줍니다. 연속 5번 실패하면 30초간 호출 없이 바로 `OutboundApiException`(CircuitOpen)이 납니다.
+- 재시도는 GET·HEAD·PUT·DELETE처럼 다시 보내도 되는 호출에만 적용됩니다. POST를 재시도하려면 상대 시스템이 중복 요청을 걸러 줄 때만 `Idempotent: true`를 줍니다. 반대로 GET이라도 상대 쪽에 기록이 남는 호출(예: 보고·취소)은 `Idempotent: false`를 주어 1번만 보냅니다(fw-v1.13.0부터, 2026-12 보안 점검 #20). 상태를 바꾸는 호출은 가능하면 POST로 보냅니다. 연속 5번 실패하면 30초간 호출 없이 바로 `OutboundApiException`(CircuitOpen)이 납니다.
 - 4xx·5xx 응답은 예외가 아니라 `OutboundResponse.StatusCode`로 돌아옵니다(`IsSuccess`로 확인). 대상이 없거나 막혔거나 응답을 못 받았을 때만 `OutboundApiException`이 나며, 그 메시지에는 주소·비밀값이 없습니다.
 - 사내망(사설 IP) 시스템은 대상에 `사내망 허용`을 켜야 하고(그때만 http 가능), 루프백·링크로컬(169.254.x) 주소는 언제나 막힙니다. 리디렉트는 따라가지 않고, 프록시를 거치지 않습니다. 응답 본문은 1MB까지만 읽습니다.
 - 모든 호출은 방향 OUT으로 `LOG.TB_API_LOG`에 남습니다(비밀번호·토큰 등의 필드는 `***`).
