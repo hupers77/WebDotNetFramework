@@ -59,7 +59,20 @@ public sealed class PasswordAndPermissionTests(DbFixture fixture)
     public async Task 초기관리자_생성후임시비밀번호로로그인_변경강제_재실행은재설정()
     {
         await using var db = await fixture.BeginAsync();
-        await db.ExecAsync("DELETE FROM FW.TB_USER_ROLE WHERE USER_ID = 'sysadmin'; DELETE FROM FW.TB_USER_SESSION WHERE USER_ID = 'sysadmin'; DELETE FROM FW.TB_USER_PWD_HIST WHERE USER_ID = 'sysadmin'; DELETE FROM FW.TB_USER_FAVORITE WHERE USER_ID = 'sysadmin'; DELETE FROM FW.TB_USER WHERE USER_ID = 'sysadmin'");
+        // 개발 DB에서는 sysadmin이 글·댓글·보고서 실행 등 여러 표에 흔적을 남긴다. 표마다 지우는 대신 TB_USER를 가리키는 FK 검사를
+        // 테스트 트랜잭션 안에서만 끄고 지운다. InitAsync가 같은 ID로 다시 만들고, 끝나면 롤백으로 모두(제약 포함) 되돌아간다
+        await db.ExecAsync("""
+            DECLARE @SQL NVARCHAR(MAX) = N'';
+            SELECT @SQL += N'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(FK.parent_object_id)) + N'.' + QUOTENAME(OBJECT_NAME(FK.parent_object_id))
+                         + N' NOCHECK CONSTRAINT ' + QUOTENAME(FK.name) + N';'
+              FROM sys.foreign_keys FK
+             WHERE FK.referenced_object_id = OBJECT_ID(N'FW.TB_USER');
+            EXEC sys.sp_executesql @SQL;
+            DELETE FROM FW.TB_USER_ROLE WHERE USER_ID = 'sysadmin';
+            DELETE FROM FW.TB_USER_SESSION WHERE USER_ID = 'sysadmin';
+            DELETE FROM FW.TB_USER_PWD_HIST WHERE USER_ID = 'sysadmin';
+            DELETE FROM FW.TB_USER WHERE USER_ID = 'sysadmin';
+            """);
         AsAnonymous(db);
         var bootstrap = new AdminBootstrapService(db.Sp, Hasher);
 

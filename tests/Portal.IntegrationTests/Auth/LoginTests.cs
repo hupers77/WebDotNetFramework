@@ -300,16 +300,18 @@ public sealed class LoginTests(DbFixture fixture)
         // 2026-12 보안 점검 #12
         await using var db = await fixture.BeginAsync();
         await SeedLoginUserAsync(db, "it.hong", Pwd);
-        await SeedLoginUserAsync(db, "it.admin", Pwd, roles: "PORTAL_ADMIN");
+        // it.admin은 fixture가 이미 만든 사용자라 다른 ID를 쓴다. 세션 확인 SP는 DB 설정을 읽으므로 관리자 MFA도 DB에서 끈다
+        await SeedLoginUserAsync(db, "it.padmin", Pwd, roles: "PORTAL_ADMIN");
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = 'N' WHERE CONFIG_KEY = 'AUTH.ADMIN_MFA'");
         AsAnonymous(db);
         var auth = NewAuth(db, PasswordOnly());
         var user = await auth.LoginAsync(Req("it.hong"));
-        var admin = await auth.LoginAsync(Req("it.admin"));
+        var admin = await auth.LoginAsync(Req("it.padmin"));
 
         await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = 'Y' WHERE CONFIG_KEY = 'SYS.MAINTENANCE_MODE'");
 
         Assert.Equal(LoginResultCodes.Maintenance, (await auth.CheckSessionAsync(user.SessionToken)).EndReasonCd);
-        Assert.Equal("it.admin", (await auth.CheckSessionAsync(admin.SessionToken)).User!.UserId);
+        Assert.Equal("it.padmin", (await auth.CheckSessionAsync(admin.SessionToken)).User!.UserId);
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_USER_SESSION WHERE USER_ID = 'it.hong' AND END_REASON_CD = 'MAINTENANCE'"));
     }
 

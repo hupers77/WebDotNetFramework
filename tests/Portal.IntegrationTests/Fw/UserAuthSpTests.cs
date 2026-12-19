@@ -124,7 +124,8 @@ public sealed class UserAuthSpTests(DbFixture fixture)
     public async Task 종료일_그대로둔지난예외는두고_새로넣는지난날짜는거부()
     {
         await using var db = await BeginAsync(fixture);
-        var past = Future(-1);
+        // SP는 DB 서버 날짜(GETDATE, 컨테이너는 UTC)로 비교하므로, 한국 시간 00~09시에도 지난 날짜가 되도록 이틀 전을 쓴다
+        var past = Future(-2);
         await db.ExecAsync("INSERT INTO FW.TB_USER_PROGRAM_FUNC (USER_ID, PROGRAM_ID, FUNC_CD, GRANT_TYPE, END_DT) VALUES (@U, 'SYS_CODE_MGT', 'EXPORT', 'GRANT', @D)", ("@U", Target), ("@D", past));
         Assert.Equal(1, await SaveAsync(db, Target, $"SYS_CODE_MGT:EXPORT:GRANT:{past}", $"SYS_CODE_MGT:READ:DENY:{Future(0)}"));
 
