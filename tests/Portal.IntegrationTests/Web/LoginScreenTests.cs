@@ -99,6 +99,23 @@ public sealed class LoginScreenTests : IClassFixture<PortalWebFactory>
         Assert.Contains(_web.Sp.Calls, c => c.SpName == "FW.USP_AUTH_LOGIN_FAIL_EXEC" && (string?)c.Parameters["P_LOGIN_USER_ID"] == "hong");
     }
 
+    [Theory]
+    [InlineData("/Account/Login")]
+    [InlineData("/Account/PartnerLogin")]
+    [InlineData("/Account/Join")]
+    public async Task 로그인전_화면의_POST폼은_모두_CSRF토큰과_쿠키를_가진다(string url)
+    {
+        // 2026-12 보안 점검 #5 반박 확인: 폼 TagHelper가 토큰 hidden 필드를 넣고 CSRF 쿠키를 발급한다
+        var response = await _web.NewClient().GetAsync(url, Ct);
+        var html = await response.Content.ReadAsStringAsync(Ct);
+
+        var forms = System.Text.RegularExpressions.Regex.Count(html, "<form[^>]*method=\"post\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var tokens = System.Text.RegularExpressions.Regex.Count(html, "name=\"__RequestVerificationToken\"");
+        Assert.True(forms > 0, url);
+        Assert.Equal(forms, tokens);
+        Assert.NotNull(SetCookie(response, "__Host-portal-csrf"));
+    }
+
     [Fact]
     public async Task 로그아웃_세션종료_쿠키삭제()
     {

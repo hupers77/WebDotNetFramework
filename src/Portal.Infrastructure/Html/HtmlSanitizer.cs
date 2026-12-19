@@ -38,6 +38,9 @@ public static partial class HtmlSanitizer
         "script", "style", "iframe", "object", "embed", "noscript", "template", "svg", "math", "textarea", "title", "head", "xml", "applet", "frameset", "frame",
     };
 
+    /// <summary>열린 태그 중첩 한도. 넘는 여는 태그는 지우고 글자만 남긴다. 편집기가 만드는 글은 10단계를 넘지 않는다.</summary>
+    public const int MaxDepth = 100;
+
     private static readonly HashSet<string> AllowedSchemes = new(StringComparer.OrdinalIgnoreCase) { "http", "https", "mailto" };
 
     // 태그 안(따옴표 값 포함)에는 '<'가 올 수 없게 한다. 그래야 닫히지 않은 태그를 만나도 다음 '<'에서 바로 멈춰
@@ -65,7 +68,7 @@ public static partial class HtmlSanitizer
         }
 
         var sb = new StringBuilder(html.Length);
-        var open = new Stack<string>();
+        var open = new OpenTags();
         var i = 0;
         while (i < html.Length)
         {
@@ -206,7 +209,7 @@ public static partial class HtmlSanitizer
         return html.Length;
     }
 
-    private static void CloseTo(StringBuilder sb, Stack<string> open, string name)
+    private static void CloseTo(StringBuilder sb, OpenTags open, string name)
     {
         if (!open.Contains(name))
         {
@@ -224,8 +227,14 @@ public static partial class HtmlSanitizer
         }
     }
 
-    private static void WriteOpen(StringBuilder sb, Stack<string> open, string name, string rawAttrs)
+    private static void WriteOpen(StringBuilder sb, OpenTags open, string name, string rawAttrs)
     {
+        if (!Void.Contains(name) && open.Count >= MaxDepth)
+        {
+            // 너무 깊은 중첩은 태그만 지우고 글자는 남긴다 (화면 깨짐·처리 시간 방지)
+            return;
+        }
+
         string? href = null, src = null, alt = null, classes = null;
         string? colspan = null, rowspan = null;
         foreach (Match a in AttrPattern().Matches(rawAttrs))
@@ -326,5 +335,40 @@ public static partial class HtmlSanitizer
 
         var colon = url.IndexOf(':', StringComparison.Ordinal);
         return colon > 0 && AllowedSchemes.Contains(url[..colon]) ? url : null;
+    }
+
+    /// <summary>
+    /// 열린 태그 스택과 이름별 개수. 닫는 태그가 열려 있는지 바로(O(1)) 알 수 있어, 짝 없는 닫는 태그가 많아도
+    /// 입력 길이에 비례하는 시간 안에 끝난다(스택을 매번 훑으면 깊이 × 닫는 태그 수만큼 걸려 서비스 거부가 된다).
+    /// </summary>
+    private sealed class OpenTags
+    {
+        private readonly Stack<string> stack = new();
+        private readonly Dictionary<string, int> counts = new(StringComparer.Ordinal);
+
+        public int Count => stack.Count;
+
+        public bool Contains(string name) => counts.ContainsKey(name);
+
+        public void Push(string name)
+        {
+            stack.Push(name);
+            counts[name] = counts.GetValueOrDefault(name) + 1;
+        }
+
+        public string Pop()
+        {
+            var name = stack.Pop();
+            if (counts[name] == 1)
+            {
+                counts.Remove(name);
+            }
+            else
+            {
+                counts[name]--;
+            }
+
+            return name;
+        }
     }
 }

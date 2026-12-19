@@ -18,9 +18,10 @@ public static class RequestKind
     /// <summary>백그라운드 요청인지 (<see cref="BackgroundHeader"/>가 <c>1</c>).</summary>
     public static bool IsBackground(HttpRequest request) => request.Headers[BackgroundHeader] == "1";
 
-    /// <summary>JSON 응답을 기대하는 요청: <c>/api/</c> 경로, <c>fw.ajax</c> 요청, Accept가 JSON.</summary>
+    /// <summary>JSON 응답을 기대하는 요청: <c>/api/</c> 경로, <c>fw.ajax</c> 요청, Accept가 JSON, 또는 JSON 본문을 보낸 요청.</summary>
     public static bool WantsJson(HttpRequest request) =>
         request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
         || request.Headers[AjaxHeader] == "XMLHttpRequest"
-        || request.Headers[HeaderNames.Accept].ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase);
+        || request.Headers[HeaderNames.Accept].ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase)
+        || (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) ?? false);
 }
