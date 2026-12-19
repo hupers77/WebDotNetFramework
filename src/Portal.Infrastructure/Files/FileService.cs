@@ -13,7 +13,7 @@ namespace Portal.Infrastructure.Files;
 /// 확장자 차단, 내용 확인(매직 넘버), 크기 제한, GUID 저장 이름, SHA-256 기록을 여기서 하고,
 /// 허용 확장자·개수·회사 격리는 SP가 다시 확인한다. 프로그램 권한은 호출하는 Controller가 확인한다.
 /// </summary>
-public sealed class FileService(ISpExecutor sp, IFileStorage storage, IPortalConfig config, TimeProvider time, ILogger<FileService> logger)
+public sealed partial class FileService(ISpExecutor sp, IFileStorage storage, IPortalConfig config, TimeProvider time, ILogger<FileService> logger)
 {
     private const long Megabyte = 1024 * 1024;
 
@@ -47,6 +47,14 @@ public sealed class FileService(ISpExecutor sp, IFileStorage storage, IPortalCon
 
         try
         {
+            // 내용으로 실제 형식을 판정한다. 확장자에 맞는 형식인지는 USP_FILE_SAVE가 FILE_EXT.ATTR1로 확인한다(DB 단 확인).
+            var detected = DetectStored(storedPath);
+            if (detected.Rejected || detected.TypeCd is FileTypeDetector.Types.Executable or FileTypeDetector.Types.Markup)
+            {
+                LogRejected(logger, programId, ext, detected.TypeCd);
+                throw new BizException(FileMessageKeys.ContentMismatch);
+            }
+
             return await sp.QuerySingleAsync<FileUploadResult>("FW.USP_FILE_SAVE", new
             {
                 P_FILE_GROUP_ID = fileGroupId,
@@ -56,7 +64,14 @@ public sealed class FileService(ISpExecutor sp, IFileStorage storage, IPortalCon
                 P_FILE_SIZE = size,
                 P_STORED_PATH = storedPath,
                 P_CONTENT_HASH = hash,
+                P_DETECTED_TYPE_CD = detected.TypeCd,
             }, cancellationToken) ?? throw new InvalidOperationException("USP_FILE_SAVE가 결과를 돌려주지 않았습니다.");
+        }
+        catch (BizException ex) when (ex.MessageKey == FileMessageKeys.ContentMismatch)
+        {
+            LogRejected(logger, programId, ext, "SP");
+            DeleteQuietly(storedPath);
+            throw;
         }
         catch
         {
@@ -85,16 +100,86 @@ public sealed class FileService(ISpExecutor sp, IFileStorage storage, IPortalCon
     public Task<FileGroupAccessDto?> GetAccessAsync(long fileGroupId, bool manager, CancellationToken cancellationToken = default) =>
         sp.QuerySingleAsync<FileGroupAccessDto>("FW.USP_FILE_GROUP_ACCESS_GET", new { P_FILE_GROUP_ID = fileGroupId, P_MANAGER_YN = manager ? "Y" : "N" }, cancellationToken);
 
-    /// <summary>다운로드 횟수를 올리고 내용을 연다. 호출자가 READ 권한을 확인한 뒤 부른다.</summary>
+    /// <summary>
+    /// 다운로드 횟수를 올리고 내용을 연다. 호출자가 READ 권한을 확인한 뒤 부른다.
+    /// <c>FILE.VERIFY_HASH</c>가 Y면 저장된 SHA-256과 비교해 다르면 <see cref="FileMessageKeys.IntegrityFailed"/>(내려주지 않는다).
+    /// </summary>
     public async Task<Stream> OpenDownloadAsync(StoredFileDto file, CancellationToken cancellationToken = default)
     {
-        var stream = storage.OpenRead(file.StoredPath);
+        var stream = await OpenVerifiedAsync(file, cancellationToken);
         await sp.ExecuteAsync("FW.USP_FILE_DOWNLOAD_EXEC", new { P_FILE_ID = file.FileId }, cancellationToken);
         return stream;
     }
 
-    /// <summary>화면에 바로 보여 줄 내용을 연다(다운로드 횟수를 올리지 않는다). 호출자가 READ 권한과 형식을 확인한 뒤 부른다.</summary>
+    /// <summary>
+    /// 화면에 바로 보여 줄 내용을 연다(다운로드 횟수를 올리지 않는다). 호출자가 READ 권한과 형식을 확인한 뒤 부른다.
+    /// 해시 확인은 <see cref="OpenDownloadAsync"/>와 같다.
+    /// </summary>
+    public Task<Stream> OpenInlineAsync(StoredFileDto file, CancellationToken cancellationToken = default) => OpenVerifiedAsync(file, cancellationToken);
+
+    /// <summary>화면에 바로 보여 줄 내용을 연다(해시를 확인하지 않는다).</summary>
+    [Obsolete("fw-v1.16.0: OpenInlineAsync를 쓴다 (FILE.VERIFY_HASH 해시 확인).")]
     public Stream OpenInline(StoredFileDto file) => storage.OpenRead(file.StoredPath);
+
+    /// <summary>저장소의 내용을 열고, 설정이 켜져 있으면 끝까지 읽어 SHA-256을 확인한 뒤 처음으로 되돌려 준다.</summary>
+    private async Task<Stream> OpenVerifiedAsync(StoredFileDto file, CancellationToken cancellationToken)
+    {
+        var stream = storage.OpenRead(file.StoredPath);
+        if (!config.GetBool(ConfigKeys.FileVerifyHash))
+        {
+            return stream;
+        }
+
+        try
+        {
+            if (!stream.CanSeek)
+            {
+                var copy = new MemoryStream();
+                await stream.CopyToAsync(copy, cancellationToken);
+                await stream.DisposeAsync();
+                stream = copy;
+            }
+
+            stream.Position = 0;
+            var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
+            if (!string.Equals(actual, file.ContentHash, StringComparison.OrdinalIgnoreCase))
+            {
+                LogIntegrityFailed(logger, file.FileId, file.StoredPath);
+                throw new BizException(FileMessageKeys.IntegrityFailed);
+            }
+
+            stream.Position = 0;
+            return stream;
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    private FileTypeDetector.Result DetectStored(string storedPath)
+    {
+        var limits = new FileTypeDetector.ZipLimits(
+            config.GetInt(ConfigKeys.FileZipMaxEntries),
+            config.GetInt(ConfigKeys.FileZipMaxUncompressedMb) * Megabyte,
+            config.GetBool(ConfigKeys.FileZipInspect));
+        using var stored = storage.OpenRead(storedPath);
+        if (stored.CanSeek)
+        {
+            return FileTypeDetector.Detect(stored, limits);
+        }
+
+        using var copy = new MemoryStream();
+        stored.CopyTo(copy);
+        return FileTypeDetector.Detect(copy, limits);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "첨부 업로드 거부: 내용이 확장자와 맞지 않습니다 (프로그램 {ProgramId}, 확장자 {Ext}, 판정 {DetectedType})")]
+    private static partial void LogRejected(ILogger logger, string programId, string ext, string detectedType);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "첨부 무결성 오류: 저장된 파일의 SHA-256이 기록과 다릅니다 (파일 {FileId}, 경로 {StoredPath})")]
+    private static partial void LogIntegrityFailed(ILogger logger, long fileId, string storedPath);
 
     /// <summary>본문 사진으로 보여 줄 수 있는 확장자의 Content-Type. 사진이 아니면 null (SVG는 스크립트를 담을 수 있어 넣지 않는다).</summary>
     public static string? ImageContentType(string ext) => ext.ToLowerInvariant() switch
@@ -122,7 +207,7 @@ public sealed class FileService(ISpExecutor sp, IFileStorage storage, IPortalCon
                 {
                     var file = await GetAsync(item.FileId, cancellationToken) ?? throw new BizException(MessageKeys.NotFound);
                     var entry = archive.CreateEntry(UniqueName(file.OrgFileNm, used), CompressionLevel.Fastest);
-                    await using (var source = storage.OpenRead(file.StoredPath))
+                    await using (var source = await OpenVerifiedAsync(file, cancellationToken))
                     await using (var target = entry.Open())
                     {
                         await source.CopyToAsync(target, cancellationToken);

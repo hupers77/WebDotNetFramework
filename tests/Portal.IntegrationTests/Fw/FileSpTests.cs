@@ -14,16 +14,18 @@ public sealed class FileSpTests(DbFixture fixture)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static Task<FileUploadResult?> SaveAsync(TestDb db, long? groupId = null, string ext = "pdf", long size = 1000, string program = Program) =>
+    private static Task<FileUploadResult?> SaveAsync(
+        TestDb db, long? groupId = null, string ext = "pdf", long size = 1000, string program = Program, string? detected = null, string? name = null) =>
         db.Sp.QuerySingleAsync<FileUploadResult>("FW.USP_FILE_SAVE", new
         {
             P_FILE_GROUP_ID = groupId,
             P_PROGRAM_ID = program,
-            P_ORG_FILE_NM = "견적서." + ext,
+            P_ORG_FILE_NM = name ?? "견적서." + ext,
             P_FILE_EXT = ext,
             P_FILE_SIZE = size,
             P_STORED_PATH = $"2026/10/{Guid.NewGuid():N}",
             P_CONTENT_HASH = new string('a', 64),
+            P_DETECTED_TYPE_CD = detected ?? (ext is "jpg" or "jpeg" ? "JPEG" : ext is "txt" or "csv" ? "TEXT" : ext.ToUpperInvariant()),
         }, Ct);
 
     private static Task<FileListResult?> ListAsync(TestDb db, long groupId) =>
@@ -60,6 +62,76 @@ public sealed class FileSpTests(DbFixture fixture)
         Assert.Equal((Program, "HQ", "N", "N"), (list.Group.ProgramId, list.Group.CompanyCd, list.Group.ShareYn, list.Group.ConfirmYn));
         Assert.Equal([first.FileId, second.FileId], list.Files.Select(f => f.FileId));
         Assert.Equal(["pdf", "xlsx"], list.Files.Select(f => f.FileExt));
+    }
+
+    [Fact]
+    public async Task 판정형식이_DB에남는다()
+    {
+        await using var db = await fixture.BeginAsync();
+
+        var saved = await SaveAsync(db, ext: "xlsx", detected: "OOXML_ENC");
+
+        Assert.Equal("OOXML_ENC", await db.ScalarAsync<string>("SELECT DETECTED_TYPE_CD FROM FW.TB_FILE WHERE FILE_ID = @F", ("@F", saved!.FileId)));
+    }
+
+    [Theory]
+    [InlineData("docx", "ZIP")]      // ZIP을 docx로 이름만 바꿈
+    [InlineData("docx", "DOCM")]     // 매크로 문서를 docx로
+    [InlineData("hwp", "XLS")]       // 같은 OLE 계열끼리
+    [InlineData("txt", "MARKUP")]    // HTML을 txt로
+    [InlineData("pdf", "EXE")]
+    [InlineData("pdf", "")]
+    public async Task 판정형식이_확장자의_허용형식이아니면_거부(string ext, string detected)
+    {
+        await using var db = await fixture.BeginAsync();
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => SaveAsync(db, ext: ext, detected: detected));
+
+        Assert.Equal(FileMessageKeys.ContentMismatch, ex.MessageKey);
+    }
+
+    [Fact]
+    public async Task 이름의확장자와_FILE_EXT가다르면_거부()
+    {
+        await using var db = await fixture.BeginAsync();
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => SaveAsync(db, ext: "pdf", name: "견적서.exe"));
+
+        Assert.Equal(FileMessageKeys.ContentMismatch, ex.MessageKey);
+    }
+
+    [Fact]
+    public async Task 허용형식을_비우거나_ANY면_실행파일_HTML만막는다()
+    {
+        await using var db = await fixture.BeginAsync();
+        await db.ExecAsync("UPDATE FW.TB_CODE SET ATTR1 = NULL WHERE GROUP_CD = 'FILE_EXT' AND CODE = 'zip'");
+        await db.ExecAsync("UPDATE FW.TB_CODE SET ATTR1 = N'ANY' WHERE GROUP_CD = 'FILE_EXT' AND CODE = 'csv'");
+
+        Assert.NotNull(await SaveAsync(db, ext: "zip", detected: "BIN"));
+        Assert.NotNull(await SaveAsync(db, ext: "csv", detected: "BIN"));
+        var ex = await Assert.ThrowsAsync<BizException>(() => SaveAsync(db, ext: "csv", detected: "MARKUP"));
+        Assert.Equal(FileMessageKeys.ContentMismatch, ex.MessageKey);
+    }
+
+    [Fact]
+    public async Task 초기데이터_확장자별_허용형식()
+    {
+        await using var db = await fixture.BeginAsync();
+
+        Assert.Equal("DOCX,OOXML_ENC", await db.ScalarAsync<string>("SELECT ATTR1 FROM FW.TB_CODE WHERE GROUP_CD = 'FILE_EXT' AND CODE = 'docx'"));
+        Assert.Equal("HWP", await db.ScalarAsync<string>("SELECT ATTR1 FROM FW.TB_CODE WHERE GROUP_CD = 'FILE_EXT' AND CODE = 'hwp'"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_CODE WHERE GROUP_CD = 'FILE_EXT' AND ATTR1 IS NULL"));
+    }
+
+    [Fact]
+    public async Task 표제약_이름과확장자가_어긋나면_직접넣어도_거부()
+    {
+        await using var db = await fixture.BeginAsync();
+        var saved = await SaveAsync(db);
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => db.ExecAsync("UPDATE FW.TB_FILE SET ORG_FILE_NM = N'견적서.exe' WHERE FILE_ID = @F", ("@F", saved!.FileId)));
+
+        Assert.Contains("CK_TB_FILE_EXT_MATCH", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

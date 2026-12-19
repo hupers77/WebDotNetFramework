@@ -5,6 +5,7 @@
 | 스크립트 | 용도 | 상태 |
 |---|---|---|
 | `local-setup.ps1` | 개발 PC(Windows) 로컬 DB 생성·배포 | 사용 가능 |
+| `precheck-fw-v1.16.0.sql` | fw-v1.16.0 배포 전 점검: 첨부 이름과 확장자가 어긋난 행(0행이어야 배포) | 사용 가능 |
 | `local-docker.sh` | 맥/리눅스 docker SQL Server에 `PORTAL_LOCAL` 생성·배포·관리자 생성·실행·통합 테스트 | 사용 가능 |
 | 백업·복원(`restore-plan.sql` 등), 마스킹, 파티션 관리 | 설계서 16장 절차 | 이후 단계에서 추가 |
 

@@ -75,6 +75,18 @@ public static class ConfigKeys
     /// <summary>첨부 묶음 하나의 최대 파일 수.</summary>
     public const string FileMaxCount = "FILE.MAX_COUNT";
 
+    /// <summary>내려줄 때마다 저장된 SHA-256과 비교할지(Y/N). 다르면 내려주지 않는다.</summary>
+    public const string FileVerifyHash = "FILE.VERIFY_HASH";
+
+    /// <summary>일반 ZIP 안의 항목 이름(차단 확장자·경로 조작)을 볼지(Y/N).</summary>
+    public const string FileZipInspect = "FILE.ZIP_INSPECT";
+
+    /// <summary>ZIP 계열(zip, docx, xlsx, pptx, hwpx) 항목 수 한도.</summary>
+    public const string FileZipMaxEntries = "FILE.ZIP_MAX_ENTRIES";
+
+    /// <summary>ZIP 계열을 풀었을 때 크기 합 한도(MB, 항목 머리말에 적힌 값). 압축 폭탄 방지.</summary>
+    public const string FileZipMaxUncompressedMb = "FILE.ZIP_MAX_UNCOMPRESSED_MB";
+
     /// <summary>삭제한 첨부 파일을 저장소에서 지우기까지 기간(일). 첨부 정리 작업(SP)이 읽는다.</summary>
     public const string FileDeletedKeepDays = "FILE.DELETED_KEEP_DAYS";
 
