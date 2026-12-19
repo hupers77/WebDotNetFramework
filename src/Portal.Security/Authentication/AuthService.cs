@@ -80,6 +80,10 @@ public sealed partial class AuthService(
             }
 
             passwordOk = checkedResult.Success;
+
+            // 포털 비밀번호 경로와 같은 계산을 한 번 해서 응답 시간 차이를 줄인다 (2026-12 보안 점검 #33: AD 사용자 여부 노출).
+            // 외부 서버 응답 시간 차이는 남는다
+            _ = hasher.Verify(request.Password, DummyHash, DummySalt);
         }
         else if (user is { PwdHash: { } pwdHash, PwdSalt: { } pwdSalt } && (!request.PartnerPage || user.UserTypeCd == "PARTNER"))
         {
@@ -403,6 +407,18 @@ public sealed partial class AuthService(
                 return (LoginResultCodes.FailExpired, AuthMessageKeys.Expired);
         }
 
+        // 시스템 유형 계정은 지정한 ID(기본: 설치 관리자 sysadmin)만 화면 로그인 (2026-12 보안 점검 #7)
+        if (user.UserTypeCd == "SYSTEM" && !IsAllowedSystemLogin(user.UserId))
+        {
+            return (LoginResultCodes.FailExpired, AuthMessageKeys.Expired);
+        }
+
+        // 점검 모드에는 관리자 역할만 (2026-12 보안 점검 #12). 이미 로그인한 세션은 세션 확인 SP가 끊는다
+        if (user.AdminYn != "Y" && config.GetString(ConfigKeys.SysMaintenanceMode) == "Y")
+        {
+            return (LoginResultCodes.Maintenance, AuthMessageKeys.Maintenance);
+        }
+
         try
         {
             var ip = IPAddress.TryParse(currentUser.ClientIp, out var parsed) ? parsed : null;
@@ -415,6 +431,11 @@ public sealed partial class AuthService(
             return (LoginResultCodes.FailIp, AuthMessageKeys.IpDenied);
         }
     }
+
+    private bool IsAllowedSystemLogin(string userId) =>
+        (config.GetString(ConfigKeys.AuthSystemLoginIds) ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Contains(userId, StringComparer.OrdinalIgnoreCase);
 
     private Task<LoginFailResult?> FailAsync(string loginId, string resultCd, string? userAgent, CancellationToken cancellationToken, string authMethod = AuthMethods.Form) =>
         sp.QuerySingleAsync<LoginFailResult>(

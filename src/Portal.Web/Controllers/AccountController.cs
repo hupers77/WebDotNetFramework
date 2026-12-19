@@ -35,7 +35,8 @@ public sealed class AccountController(
 {
     // 주소창으로 넘어온 reason은 이 키만 보여 준다 (임의 문구 주입 방지)
     private static readonly string[] ReasonKeys =
-        [AuthMessageKeys.SessionExpired, AuthMessageKeys.SessionKicked, AuthMessageKeys.Expired, MessageKeys.LoginRequired, AuthMessageKeys.MfaExpired];
+        [AuthMessageKeys.SessionExpired, AuthMessageKeys.SessionKicked, AuthMessageKeys.Expired, MessageKeys.LoginRequired, AuthMessageKeys.MfaExpired,
+         AuthMessageKeys.SessionPasswordChanged, AuthMessageKeys.SessionMfaRequired, AuthMessageKeys.Maintenance];
 
     /// <summary>2단계 인증 대기표 쿠키. 코드 입력 화면에만 쓰므로 SameSite=Strict.</summary>
     internal const string MfaCookie = "__Host-portal-mfa";

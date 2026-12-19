@@ -71,4 +71,19 @@ public sealed class PasswordServiceTests
 
         await Assert.ThrowsAsync<BizException>(() => service.ChangeAsync("a", "b"));
     }
+
+    [Fact]
+    public async Task 지금세션토큰은_해시로넘겨_남기고_없으면_모든세션을끊는다()
+    {
+        // 2026-12 보안 점검 #8: SP가 이 해시만 남기고 같은 사용자의 다른 세션을 끊는다
+        var token = SessionToken.Create().Token;
+
+        await Service.ChangeAsync("Current!2026", "Brand#New2026", token);
+        var kept = _sp.LastCall(AuthSp.PasswordChange).Parameters["P_KEEP_SESSION_HASH"];
+        await Service.ChangeAsync("Current!2026", "Brand#New2027");
+        var none = _sp.LastCall(AuthSp.PasswordChange).Parameters["P_KEEP_SESSION_HASH"];
+
+        Assert.Equal(SessionToken.Hash(token), kept);
+        Assert.Null(none);
+    }
 }

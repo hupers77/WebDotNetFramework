@@ -1,10 +1,13 @@
 -- 본인 비밀번호 변경. 정책·현재 비밀번호·재사용 검사는 애플리케이션이 끝낸 뒤 새 해시만 넘긴다. 프로그램: MY_PWD_CHG
 -- 현재 해시를 이력으로 옮기고 이력은 PWD.HISTORY_COUNT개만 남긴다. 변경 강제 표시를 끈다.
 -- 감사 로그에는 변경 사실만 남기고 해시는 기록하지 않는다.
+-- 같은 사용자의 다른 활성 세션은 같은 트랜잭션에서 끊는다(END_REASON_CD = PWD_CHANGED). @P_KEEP_SESSION_HASH(지금 화면의 세션)는 남긴다.
+-- 비밀번호가 새어 바꾼 경우 이미 들어와 있던 다른 세션이 남지 않게 한다(2026-12 보안 점검 #8, #17).
 -- 결과: AFFECTED_CNT
 CREATE PROCEDURE [FW].[USP_AUTH_PWD_CHANGE_EXEC]
   @P_PWD_HASH   VARBINARY(64),
   @P_PWD_SALT   VARBINARY(16),
+  @P_KEEP_SESSION_HASH CHAR(64) = NULL,
   @P_USER_ID    VARCHAR(30),
   @P_LANG_CD    VARCHAR(5),
   @P_CLIENT_IP  VARCHAR(45) = NULL
@@ -45,6 +48,11 @@ BEGIN
        SET [PWD_HASH] = @P_PWD_HASH, [PWD_SALT] = @P_PWD_SALT, [PWD_CHG_DT] = @NOW, [PWD_CHG_REQ_YN] = 'N',
            [UPD_ID] = @P_USER_ID, [UPD_DT] = @NOW
      WHERE [USER_ID] = @P_USER_ID;
+
+    UPDATE [FW].[TB_USER_SESSION]
+       SET [END_DT] = @NOW, [END_REASON_CD] = 'PWD_CHANGED', [UPD_ID] = @P_USER_ID, [UPD_DT] = @NOW
+     WHERE [USER_ID] = @P_USER_ID AND [END_DT] IS NULL
+       AND (@P_KEEP_SESSION_HASH IS NULL OR [SESSION_ID] <> @P_KEEP_SESSION_HASH);
 
     EXEC [LOG].[USP_AUDIT_WRITE]
       @P_TABLE_NM = 'FW.TB_USER', @P_ACTION_CD = 'U', @P_ROW_KEY = @P_USER_ID,

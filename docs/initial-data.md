@@ -135,7 +135,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `JOB_STAT` | 배치 실행 결과 | RUNNING, SUCCESS, FAILED, SKIPPED |
 | `JOB_RUN_TYPE` | 배치 실행 구분 | SCHEDULE: 예약, MANUAL: 수동 |
 | `MSG_CHANNEL` | 알림 채널 | PORTAL: 포털 알림, MAIL: 메일 |
-| `LOGIN_RESULT` | 로그인 결과·세션 종료 사유 | SUCCESS, FAIL\_PWD(없는 ID 포함), FAIL\_LOCKED, FAIL\_EXPIRED, FAIL\_MFA, FAIL\_IP, FAIL\_DUP: 중복 로그인 거부, LOGOUT, KICKED: 중복 로그인 종료, TIMEOUT: 비활동 만료, DISABLED: 로그인 중 계정 잠김·만료 |
+| `LOGIN_RESULT` | 로그인 결과·세션 종료 사유 | SUCCESS, FAIL\_PWD(없는 ID 포함), FAIL\_LOCKED, FAIL\_EXPIRED, FAIL\_MFA, FAIL\_IP, FAIL\_DUP: 중복 로그인 거부, LOGOUT, KICKED: 중복 로그인 종료, TIMEOUT: 비활동 만료, DISABLED: 로그인 중 계정 잠김·만료, PWD\_CHANGED: 다른 곳에서 비밀번호 변경, MFA\_REQUIRED: 2단계 인증 정책 변경, MAINTENANCE: 점검 모드 거부·종료 |
 | `ICON` | 메뉴 아이콘 | home, user, board, chart, report, setting, link 등 (자체 SVG 아이콘 세트 이름) |
 
 업무 코드(직급, 직책, 거래처 유형 등)는 업무 개발 단계에서 `SYSTEM_YN = 'N'`으로 추가합니다.
@@ -150,6 +150,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `AUTH.AD_AUTO_PROVISION` | Y | BOOL | N | AD 로그인 시 포털 계정 자동 생성 |
 | `AUTH.PARTNER_MFA` | Y | BOOL | N | 협력사 2단계 인증 |
 | `AUTH.ADMIN_MFA` | Y | BOOL | N | 관리자 역할 2단계 인증 |
+| `AUTH.SYSTEM_LOGIN_IDS` | sysadmin | STRING | N | 화면 로그인을 허용하는 시스템 유형 계정 ID (쉼표로 구분, 비우면 모두 거부) |
 | `AUTH.AD_MFA` | Y | BOOL | N | AD(외부 검증기)로 로그인한 사용자의 2단계 인증 (관리자 역할은 `AUTH.ADMIN_MFA`가 따로 적용) |
 | `AUTH.PARTNER_EMAIL_OTP` | Y | BOOL | N | 협력사 2단계 인증에 이메일 인증번호 허용 |
 | `AUTH.ADMIN_EMAIL_OTP` | N | BOOL | N | 관리자 역할 2단계 인증에 이메일 인증번호 허용 |
@@ -211,7 +212,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `APPROVAL.VIEW_URL` | (입력) | STRING | N | 전자결재 화면 주소 (결재 문서 번호 자리에 `{DOC_ID}`) |
 | `NOTIFY.POLL_SECONDS` | 60 | INT | N | 알림 확인 주기 (헤더 배지, 세션을 연장하지 않는 요청) |
 | `NOTIFY.KEEP_DAYS` | 90 | INT | N | 포털 알림 보관 기간(일, 읽었는지와 상관없이) |
-| `SYS.MAINTENANCE_MODE` | N | BOOL | N | Y면 관리자만 접속 |
+| `SYS.MAINTENANCE_MODE` | N | BOOL | N | Y면 관리자만 접속 (관리자 역할 SYS\_ADMIN·PORTAL\_ADMIN·SECURITY\_AUDITOR만 로그인, 다른 사용자의 열린 세션은 다음 요청에서 종료) |
 
 서버마다 다른 값(DB 연결 문자열, 파일 저장 루트, 활성 모듈, 로그 파일 경로, Data Protection 키 폴더)은 이 표가 아니라 `appsettings.{환경}.json`에 둡니다.
 

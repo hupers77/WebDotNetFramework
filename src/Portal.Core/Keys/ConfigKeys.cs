@@ -21,6 +21,9 @@ public static class ConfigKeys
     /// <summary>관리자 역할 2단계 인증.</summary>
     public const string AuthAdminMfa = "AUTH.ADMIN_MFA";
 
+    /// <summary>화면 로그인을 허용하는 시스템 유형(<c>USER_TYPE_CD = SYSTEM</c>) 계정 ID 목록 (쉼표로 구분, 기본 <c>sysadmin</c>). 비우면 모두 거부.</summary>
+    public const string AuthSystemLoginIds = "AUTH.SYSTEM_LOGIN_IDS";
+
     /// <summary>협력사가 2단계 인증을 이메일 인증번호로도 할 수 있게 한다.</summary>
     public const string AuthPartnerEmailOtp = "AUTH.PARTNER_EMAIL_OTP";
 

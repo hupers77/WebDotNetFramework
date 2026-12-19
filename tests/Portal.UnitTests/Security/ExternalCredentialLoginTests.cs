@@ -58,7 +58,8 @@ public sealed class ExternalCredentialLoginTests
         Assert.False(result.PasswordChangeRequired);
         Assert.Equal(AuthMethods.Ad, _sp.LastCall(AuthSp.LoginSuccess).Parameters["P_AUTH_METHOD_CD"]);
         Assert.Equal("ad-secret", _validator.LastPassword);
-        Assert.Equal(0, _hasher.VerifyCount);
+        // 응답 시간을 맞추려는 더미 계산 1번만 (포털 해시로 판정하지 않음, 2026-12 보안 점검 #33)
+        Assert.Equal(1, _hasher.VerifyCount);
     }
 
     [Fact]

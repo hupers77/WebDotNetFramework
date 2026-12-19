@@ -15,9 +15,16 @@ public sealed class PasswordService(
     IPortalConfig config,
     ICurrentUser currentUser)
 {
-    /// <summary>비밀번호를 바꾼다.</summary>
+    /// <summary>비밀번호를 바꾼다. 이 사용자의 열린 세션은 모두 끊는다(지금 화면도 다시 로그인).</summary>
     /// <exception cref="BizException">현재 비밀번호 불일치, 규칙 위반(첫 번째 위반), 재사용.</exception>
-    public async Task ChangeAsync(string currentPassword, string newPassword, CancellationToken cancellationToken = default)
+    public Task ChangeAsync(string currentPassword, string newPassword, CancellationToken cancellationToken = default) =>
+        ChangeAsync(currentPassword, newPassword, null, cancellationToken);
+
+    /// <summary>
+    /// 비밀번호를 바꾼다. 같은 사용자의 다른 세션은 끊고 <paramref name="keepSessionToken"/>(지금 화면의 세션 쿠키 값)만 남긴다.
+    /// </summary>
+    /// <exception cref="BizException">현재 비밀번호 불일치, 규칙 위반(첫 번째 위반), 재사용.</exception>
+    public async Task ChangeAsync(string currentPassword, string newPassword, string? keepSessionToken, CancellationToken cancellationToken = default)
     {
         var userId = currentUser.UserId ?? throw new BizException(MessageKeys.Forbidden);
         var history = await sp.QueryAsync<PasswordHistoryRow>(AuthSp.PasswordHistory, null, cancellationToken);
@@ -41,6 +48,14 @@ public sealed class PasswordService(
         }
 
         var hash = hasher.Hash(newPassword);
-        await sp.ExecuteAsync(AuthSp.PasswordChange, new { P_PWD_HASH = hash.Hash, P_PWD_SALT = hash.Salt }, cancellationToken);
+        await sp.ExecuteAsync(
+            AuthSp.PasswordChange,
+            new
+            {
+                P_PWD_HASH = hash.Hash,
+                P_PWD_SALT = hash.Salt,
+                P_KEEP_SESSION_HASH = SessionToken.IsWellFormed(keepSessionToken) ? SessionToken.Hash(keepSessionToken!) : null,
+            },
+            cancellationToken);
     }
 }

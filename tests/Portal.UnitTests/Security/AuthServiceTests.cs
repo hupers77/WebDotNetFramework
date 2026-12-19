@@ -601,4 +601,57 @@ public sealed class AuthServiceTests
             Assert.DoesNotContain(_sp.Calls, c => c.SpName == AuthSp.LoginSuccess);
         }
     }
+
+    [Theory]
+    [InlineData("sysadmin", "sysadmin", true)]
+    [InlineData("SYSADMIN", "sysadmin, ops.admin", true)]
+    [InlineData("ops.admin", "sysadmin, ops.admin", true)]
+    [InlineData("batch", "sysadmin", false)]
+    [InlineData("sysadmin", "", false)]
+    public async Task 시스템유형계정은_허용목록의ID만_로그인(string userId, string allowed, bool expected)
+    {
+        // 2026-12 보안 점검 #7
+        var user = User();
+        user.UserId = userId;
+        user.UserTypeCd = "SYSTEM";
+        Given(user);
+        _config.Set(ConfigKeys.AuthSystemLoginIds, allowed).Set(ConfigKeys.AuthAdminMfa, "N");
+
+        var result = await Service.LoginAsync(new LoginRequest(userId, Pwd, "UA"));
+
+        Assert.Equal(expected, result.Succeeded);
+        if (!expected)
+        {
+            Assert.Equal(AuthMessageKeys.Expired, result.MessageKey);
+            Assert.Equal(LoginResultCodes.FailExpired, LoggedResult());
+        }
+    }
+
+    [Theory]
+    [InlineData("N", true)]
+    [InlineData("Y", false)]
+    public async Task 점검모드에는_관리자역할만_로그인(string adminYn, bool blocked)
+    {
+        // 2026-12 보안 점검 #12
+        var user = User();
+        user.AdminYn = adminYn;
+        Given(user);
+        _config.Set(ConfigKeys.SysMaintenanceMode, "Y").Set(ConfigKeys.AuthAdminMfa, "N");
+
+        var result = await Service.LoginAsync(new LoginRequest("hong", Pwd, "UA"));
+
+        Assert.Equal(!blocked, result.Succeeded);
+        if (blocked)
+        {
+            Assert.Equal(AuthMessageKeys.Maintenance, result.MessageKey);
+            Assert.Equal(LoginResultCodes.Maintenance, LoggedResult());
+        }
+    }
+
+    [Theory]
+    [InlineData(LoginResultCodes.PasswordChanged, AuthMessageKeys.SessionPasswordChanged)]
+    [InlineData(LoginResultCodes.MfaRequired, AuthMessageKeys.SessionMfaRequired)]
+    [InlineData(LoginResultCodes.Maintenance, AuthMessageKeys.Maintenance)]
+    public void 세션종료사유별_안내메시지(string endReason, string messageKey) =>
+        Assert.Equal(messageKey, new SessionCheckResult(null, endReason).EndMessageKey);
 }
