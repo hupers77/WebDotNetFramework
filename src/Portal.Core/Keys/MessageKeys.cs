@@ -24,6 +24,9 @@ public static class MessageKeys
     /// <summary>로그인이 필요합니다.</summary>
     public const string LoginRequired = "MSG.LOGIN_REQUIRED";
 
+    /// <summary>이 브라우저의 로그인 사용자가 바뀌었습니다 (열려 있던 화면의 사용자와 세션 사용자가 다름).</summary>
+    public const string UserChanged = "MSG.USER_CHANGED";
+
     /// <summary>요청이 너무 많습니다. 잠시 후 다시 시도하세요.</summary>
     public const string TooManyRequests = "MSG.TOO_MANY_REQUESTS";
 

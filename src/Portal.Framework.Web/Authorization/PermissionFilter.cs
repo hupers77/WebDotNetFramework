@@ -18,6 +18,8 @@ namespace Portal.Framework.Web.Authorization;
 /// <item><c>[AuthenticatedOnly]</c>: 로그인만 확인한다.</item>
 /// <item><c>[ProgramFromData]</c>: 비밀번호 변경 강제까지 확인하고, 프로그램 권한은 Action이 확인한다.</item>
 /// <item>프로그램이 없거나 권한이 없으면 403 (기본 거부).</item>
+/// <item>화면 스크립트(fw.js)가 보낸 <c>X-Portal-User</c>(화면을 그릴 때의 사용자)가 세션 사용자와 다르면 409 <c>MSG.USER_CHANGED</c>.
+/// 같은 브라우저에서 다른 ID로 로그인했거나 쿠키가 바뀐 뒤, 열려 있던 화면에 다른 사용자의 데이터가 채워지지 않게 한다.</item>
 /// </list>
 /// </summary>
 public sealed class PermissionFilter(CurrentPermissions permissions) : IAsyncAuthorizationFilter
@@ -27,6 +29,9 @@ public sealed class PermissionFilter(CurrentPermissions permissions) : IAsyncAut
 
     /// <summary>비밀번호 변경 화면 경로 (초기 데이터 <c>TB_PROGRAM.URL</c>).</summary>
     public const string PasswordPath = "/My/Password";
+
+    /// <summary>화면을 그릴 때의 사용자 ID를 담아 fw.js가 보내는 헤더.</summary>
+    public const string UserHeader = "X-Portal-User";
 
     /// <inheritdoc />
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -41,6 +46,13 @@ public sealed class PermissionFilter(CurrentPermissions permissions) : IAsyncAut
         if (http.Features.Get<PortalUserFeature>() is not { } user)
         {
             context.Result = new ChallengeResult();
+            return;
+        }
+
+        if (http.Request.Headers[UserHeader].ToString() is { Length: > 0 } pageUser
+            && !string.Equals(pageUser, user.User.UserId, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Result = new ObjectResult(ApiResults.Fail(http, MessageKeys.UserChanged)) { StatusCode = StatusCodes.Status409Conflict };
             return;
         }
 

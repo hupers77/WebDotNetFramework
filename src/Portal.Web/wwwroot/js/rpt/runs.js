@@ -93,7 +93,7 @@ async function load() {
 async function poll() {
     try {
         const response = await fetch(urls.list, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-Portal-Background': '1' },
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-Portal-Background': '1', 'X-Portal-User': document.querySelector('meta[name="fw-user"]')?.content ?? '' },
             credentials: 'same-origin',
         });
         if (!response.ok) {

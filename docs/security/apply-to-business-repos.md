@@ -235,3 +235,19 @@ END
 1. 4장 1번(빌드·단위 테스트), DB 재배포가 있는 버전은 DB 통합 테스트까지.
 2. 개발 서버에서 로그인(일반·협력사·AD), 비밀번호 변경 후 다른 브라우저 세션 종료, 메일 발송(SMTP 계정 사용 시), 업무 엑셀 업로드, 업무 일괄 처리를 확인합니다.
 3. 6장의 `web-security-audit`로 업무 영역을 다시 점검합니다.
+
+## 8. 세션·업로드 보안 보완 (fw-v1.15.0 ~ )
+
+계획과 결정은 [보안 점검과 개발 계획](https://claude.ai/artifact/SZeB51Tg5PA2aC1XiSfGAi)에 있습니다. DB 통신 암호화는 지금 수준(연결 문자열 `Encrypt=True`, 드라이버 기본값)을 유지합니다. 연결 문자열에 `Encrypt=False`를 넣지 않습니다.
+
+### 8-1. 버전별로 업무 저장소가 할 일
+
+| 버전 | DB 재배포 | 업무 저장소가 할 일 |
+| --- | --- | --- |
+| `fw-v1.15.0` | 있음 (`TB_USER_SESSION` 열 3개, SP 4개, 시드 04·05·08) | 세션이 로그인한 브라우저·IP에 묶입니다(`SESSION.BIND_UA`, `SESSION.BIND_IP` 기본 Y). 프록시·L4 뒤 서버는 `Portal:ForwardedHeaders`를 설정합니다. 업무 JS는 `fw.ajax`·`fw.upload`만 씁니다(직접 `fetch`를 쓰면 사용자 변경 감지 헤더 `X-Portal-User`가 빠짐). 백그라운드 폴링처럼 꼭 `fetch`를 써야 하면 `X-Portal-User: <meta name="fw-user">` 헤더를 붙이고 409면 화면을 새로 고칩니다. `USP_AUTH_SESSION_CHECK_EXEC`·`USP_AUTH_LOGOUT_EXEC`·`USP_AUTH_PWD_CHANGE_EXEC`를 덮어쓴 적이 있으면 프레임워크 쪽 기준으로 다시 합칩니다 |
+
+### 8-2. 운영에서 알아 둘 것 (fw-v1.15.0)
+
+- IP 바인딩이 켜져 있으면 접속 중 IP가 바뀌는 사용자(무선 AP 이동, VPN 재연결, IPv4·IPv6 혼용)는 다시 로그인해야 합니다. 이런 민원이 많으면 `SESSION.BIND_IP`를 N으로 바꿉니다(브라우저 바인딩은 유지).
+- `HIJACK` 종료는 로그인 로그(접속기록 화면, 결과 "다른 브라우저·IP에서 온 세션 쿠키로 종료")에 요청 IP·브라우저와 함께 남습니다. 같은 사용자에게 반복되면 PC 악성코드·쿠키 유출을 점검합니다.
+- 토큰 교체 주기는 `SESSION.ROTATE_MINUTES`(0이면 끔). 교체 직전 토큰은 60초 동안만 받습니다.

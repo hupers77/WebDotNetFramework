@@ -126,8 +126,12 @@ public sealed class FileController(FileService files, CurrentPermissions permiss
         await DemandAnyFuncAsync(file.ProgramId, FuncCodes.Read);
         await DemandViewAsync(file.FileGroupId, await CanAsync(file.ProgramId, FuncCodes.Update));
 
-        Response.Headers.CacheControl = "private, max-age=86400";
-        return File(files.OpenInline(file), contentType);
+        // 브라우저 캐시는 쓰되 매번 권한을 다시 확인한다(no-cache + ETag → 바뀌지 않았으면 304).
+        // 로그아웃한 뒤 같은 PC의 다른 사용자가 캐시로 사진을 보지 못하게 max-age를 두지 않는다.
+        Response.Headers.CacheControl = "private, no-cache";
+        return file.ContentHash.Length == 0
+            ? File(files.OpenInline(file), contentType)
+            : File(files.OpenInline(file), contentType, lastModified: null, new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{file.ContentHash}\""));
     }
 
     /// <summary>묶음의 파일을 ZIP 하나로 다운로드.</summary>

@@ -117,6 +117,9 @@ public sealed class PortalWebFactory : WebApplicationFactory<Program>
         _sessions[key] = new SessionUser { UserId = _sessions[key].UserId, EndReasonCd = endReasonCd };
     }
 
+    /// <summary>다음 세션 확인에서 토큰 교체 시점(<c>ROTATE_DUE_YN = 'Y'</c>)을 돌려주게 한다.</summary>
+    public void MarkRotateDue(string token) => _sessions[SessionToken.Hash(token)].RotateDueYn = "Y";
+
     /// <summary>
     /// https 주소로 쿠키·리디렉트를 직접 다루는 클라이언트 (<c>__Host-</c> 쿠키는 https에서만 보내진다).
     /// <paramref name="otherCookie"/>는 CSRF 쿠키처럼 함께 보낼 <c>이름=값</c>.

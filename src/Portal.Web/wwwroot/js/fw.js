@@ -1,5 +1,7 @@
 // 화면 공통 스크립트 (개발 표준 가이드 5장, 설계서 12장). 모든 레이아웃이 불러온다.
 // - fw.ajax: 서버 호출은 이것만 쓴다(파일 올리기는 fw.upload). CSRF 헤더·AJAX 표시를 붙이고, 401은 로그인 화면으로, 403은 권한 안내를 띄운다.
+//   화면을 그릴 때의 사용자(<meta name="fw-user">)를 X-Portal-User로 보내고, 서버가 409 MSG.USER_CHANGED(세션 사용자가 바뀜)로 답하면
+//   안내 후 화면 전체를 새로 고친다(다른 사용자의 데이터가 앞 사용자의 화면에 채워지지 않게).
 //   응답은 { success, data, error: { code, message }, traceId } 그대로 돌려준다.
 // - fw.t: 화면 문구. 레이아웃의 <meta name="fw-i18n">이 가리키는 언어별 묶음을 읽는다(브라우저 캐시). await fw.ready 이후에 쓴다.
 // - fw.notify: 화면 아래 안내 문구 (스크린리더가 읽는 role=status).
@@ -138,6 +140,11 @@ async function send(url, init) {
     document.documentElement.classList.add('fw-loading');
     try {
         const { saveFile: _, ...request } = init;
+        const user = meta('fw-user');
+        if (user) {
+            request.headers = { ...request.headers, 'X-Portal-User': user };
+        }
+
         const response = await fetch(url, { ...request, credentials: 'same-origin' });
 
         if (response.status === 401) {
@@ -158,6 +165,12 @@ async function send(url, init) {
             : { success: false, error: { code: 'MSG.SYSTEM_ERROR', message: t('MSG.SYSTEM_ERROR') } };
         if (!result.success && response.status === 403) {
             notify(result.error?.message ?? t('MSG.FORBIDDEN'));
+        }
+
+        if (response.status === 409 && result.error?.code === 'MSG.USER_CHANGED') {
+            await dialog.alert(result.error.message ?? t('MSG.USER_CHANGED'));
+            window.top.location.reload();
+            return result;
         }
 
         touch();

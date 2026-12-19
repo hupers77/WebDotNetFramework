@@ -131,6 +131,7 @@ public sealed class LoginScreenTests : IClassFixture<PortalWebFactory>
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal(SessionToken.Hash(token), _web.Sp.LastCall("FW.USP_AUTH_LOGOUT_EXEC").Parameters["P_SESSION_HASH"]);
         Assert.Contains("expires=Thu, 01 Jan 1970", SetCookie(response, SessionCookie.Name), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("\"cache\"", string.Join(",", response.Headers.GetValues("Clear-Site-Data")));
     }
 
     private async Task<HttpResponseMessage> PostLoginAsync(string userId, string password, string? returnUrl)

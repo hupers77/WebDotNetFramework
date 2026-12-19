@@ -59,6 +59,9 @@ public static class AuthMessageKeys
 
     /// <summary>2단계 인증 정책이 바뀌어 다시 로그인해야 함.</summary>
     public const string SessionMfaRequired = "AUTH.SESSION_MFA_REQUIRED";
+
+    /// <summary>로그인한 브라우저·IP가 아닌 곳에서 세션 쿠키가 쓰여 종료됨 (<c>SESSION.BIND_UA</c>, <c>SESSION.BIND_IP</c>).</summary>
+    public const string SessionHijack = "AUTH.SESSION_HIJACK";
 }
 
 /// <summary>로그인 결과 코드 (공통코드 <c>LOGIN_RESULT</c>). 로그인 로그와 세션 종료 사유에 쓴다.</summary>
@@ -105,6 +108,9 @@ public static class LoginResultCodes
 
     /// <summary>점검 모드라 관리자 역할이 아닌 로그인·세션을 거부.</summary>
     public const string Maintenance = "MAINTENANCE";
+
+    /// <summary>로그인한 브라우저·IP가 아닌 곳에서 세션 쿠키가 쓰여 종료 (훔친 쿠키 의심).</summary>
+    public const string Hijack = "HIJACK";
 }
 
 /// <summary>인증 방식 코드 (<c>AUTH_METHOD_CD</c>).</summary>
@@ -130,6 +136,7 @@ internal static class AuthSp
     public const string LoginFail = "FW.USP_AUTH_LOGIN_FAIL_EXEC";
     public const string LoginSuccess = "FW.USP_AUTH_LOGIN_SUCCESS_EXEC";
     public const string SessionCheck = "FW.USP_AUTH_SESSION_CHECK_EXEC";
+    public const string SessionRotate = "FW.USP_AUTH_SESSION_ROTATE_EXEC";
     public const string Logout = "FW.USP_AUTH_LOGOUT_EXEC";
     public const string PasswordHistory = "FW.USP_AUTH_PWD_HIST_GET_LIST";
     public const string PasswordChange = "FW.USP_AUTH_PWD_CHANGE_EXEC";

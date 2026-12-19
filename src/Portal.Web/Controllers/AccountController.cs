@@ -173,6 +173,10 @@ public sealed class AccountController(
     {
         await auth.LogoutAsync(SessionCookie.Read(Request), Request.Headers[HeaderNames.UserAgent].ToString(), HttpContext.RequestAborted);
         SessionCookie.Delete(Response);
+
+        // 같은 PC의 다음 사용자가 브라우저 캐시로 앞 사용자의 화면·사진을 보지 못하게 지운다.
+        // localStorage(메뉴 펼침·팝업 숨김)는 사용자 ID별로 나뉘어 있고 민감 정보가 없어 지우지 않는다.
+        Response.Headers["Clear-Site-Data"] = "\"cache\"";
         return LocalRedirect(PortalSessionHandler.LoginPath);
     }
 
