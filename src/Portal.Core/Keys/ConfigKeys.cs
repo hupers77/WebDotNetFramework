@@ -63,6 +63,15 @@ public static class ConfigKeys
     /// <summary>끝난 세션 행 보관 기간(일). 세션 정리 작업(SP)이 읽는다.</summary>
     public const string SessionKeepDays = "SESSION.KEEP_DAYS";
 
+    /// <summary>세션 확인 때 로그인 브라우저(User-Agent)와 비교(Y/N). 세션 확인 SP가 읽는다.</summary>
+    public const string SessionBindUa = "SESSION.BIND_UA";
+
+    /// <summary>세션 확인 때 로그인 IP와 비교(Y/N). 세션 확인 SP가 읽는다.</summary>
+    public const string SessionBindIp = "SESSION.BIND_IP";
+
+    /// <summary>세션 토큰 교체 주기(분, 0이면 교체 안 함). 세션 확인 SP가 읽는다.</summary>
+    public const string SessionRotateMinutes = "SESSION.ROTATE_MINUTES";
+
     /// <summary>미접속 휴면 전환(일).</summary>
     public const string UserDormantDays = "USER.DORMANT_DAYS";
 
