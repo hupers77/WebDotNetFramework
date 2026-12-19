@@ -152,7 +152,12 @@ public sealed class LdapDirectoryTests
 
     private sealed class FakeConfig(Dictionary<string, string?> values) : IPortalConfig
     {
-        public string? GetString(string key) => values.GetValueOrDefault(key) is { Length: > 0 } v ? v : null;
+        // 실제 설정처럼 비밀값(LDAP.BIND_PASSWORD)은 GetString으로 읽을 수 없다 (2026-12 보안 점검 #13)
+        public string? GetString(string key) => key == ConfigKeys.LdapBindPassword
+            ? throw new ConfigValueException(key, "암호화된 값은 비밀값 전용 API로 읽어야 합니다")
+            : values.GetValueOrDefault(key) is { Length: > 0 } v ? v : null;
+
+        public string? GetProtected(string key) => key == ConfigKeys.LdapBindPassword && values.GetValueOrDefault(key) is { Length: > 0 } v ? v : null;
 
         public int GetInt(string key) => int.Parse(values[key]!, System.Globalization.CultureInfo.InvariantCulture);
 

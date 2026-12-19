@@ -2,6 +2,7 @@ using System.Net.Mail;
 using Portal.Core.Config;
 using Portal.Core.Keys;
 using Portal.Core.Security;
+using Portal.Infrastructure.Html;
 using Portal.Infrastructure.Localization;
 using Portal.Infrastructure.Messaging;
 using Portal.Infrastructure.Ui;
@@ -43,9 +44,18 @@ internal sealed class MfaCodeMailer(IMailTransport transport, IPersonalDataProte
             ["SITE_NM"] = siteName,
             ["LINK"] = config.GetString(ConfigKeys.SiteBaseUrl) is { } baseUrl ? baseUrl.TrimEnd('/') + "/" : "",
         };
-        var body = profile.WrapMailBody(langs.Get(langCd, "MAIL.OTP_BODY", [code]), layoutValues);
+        // 문구는 다국어 관리 화면에서 고칠 수 있으므로 메일 HTML 화이트리스트로 거르고(2026-12 보안 점검 #3),
+        // 제목은 제어 문자(CR/LF 등)를 지워 메일 헤더 주입을 막는다
+        var body = profile.WrapMailBody(HtmlSanitizer.SanitizeMail(langs.Get(langCd, "MAIL.OTP_BODY", [code])), layoutValues);
         await transport.SendAsync(
-            new MailMessageData(to, langs.Get(langCd, "MAIL.OTP_SUBJECT", [siteName]), body),
+            new MailMessageData(to, OneLine(langs.Get(langCd, "MAIL.OTP_SUBJECT", [siteName])), body),
             cancellationToken);
+    }
+
+    /// <summary>제목을 한 줄로: 제어 문자는 공백으로 바꾸고 앞뒤 공백을 지운다. 200자를 넘으면 자른다.</summary>
+    internal static string OneLine(string subject)
+    {
+        var line = new string(subject.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        return line.Length > 200 ? line[..200] : line;
     }
 }

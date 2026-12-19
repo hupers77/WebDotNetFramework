@@ -60,7 +60,33 @@ public static partial class HtmlSanitizer
     private static partial Regex EntityPattern();
 
     /// <summary>HTML을 거른다. null이나 빈 값은 빈 문자열.</summary>
-    public static string Sanitize(string? html)
+    public static string Sanitize(string? html) => SanitizeCore(html, mail: false);
+
+    /// <summary>
+    /// 메일 본문용 HTML 필터 (메시지 템플릿 본문, 인증번호 메일 문구). <see cref="Sanitize"/>와 같은 화이트리스트에 더해
+    /// 메일 클라이언트에는 사이트 CSS가 없으므로 정해진 CSS 속성만 담은 <c>style</c>(<see cref="AllowedStyleProperties"/>)과
+    /// 치환 자리 주소(<c>href="{{LINK}}"</c>)를 허용한다. 치환 값은 발송할 때 HTML 인코딩된다.
+    /// </summary>
+    public static string SanitizeMail(string? html) => SanitizeCore(html, mail: true);
+
+    /// <summary>메일 본문 <c>style</c>에 남기는 CSS 속성. 값에는 글자·숫자·공백·<c>#.,%()-</c>만 허용하고 <c>url(</c>·<c>expression(</c>은 지운다.</summary>
+    public static readonly IReadOnlySet<string> AllowedStyleProperties = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "color", "background-color", "font-size", "font-weight", "font-style", "font-family", "letter-spacing", "line-height",
+        "text-align", "text-decoration", "vertical-align", "white-space",
+        "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+        "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+        "border", "border-top", "border-right", "border-bottom", "border-left", "border-collapse", "border-radius",
+        "width", "max-width", "height",
+    };
+
+    [GeneratedRegex(@"^[a-zA-Z0-9 #.,%()\-]{1,200}$", RegexOptions.CultureInvariant)]
+    private static partial Regex StyleValuePattern();
+
+    [GeneratedRegex(@"^\{\{[A-Z0-9_]{1,50}\}\}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PlaceholderPattern();
+
+    private static string SanitizeCore(string? html, bool mail)
     {
         if (string.IsNullOrEmpty(html))
         {
@@ -114,7 +140,7 @@ public static partial class HtmlSanitizer
                 }
                 else
                 {
-                    WriteOpen(sb, open, name, m.Groups[3].Value);
+                    WriteOpen(sb, open, name, m.Groups[3].Value, mail);
                 }
 
                 continue;
@@ -227,7 +253,7 @@ public static partial class HtmlSanitizer
         }
     }
 
-    private static void WriteOpen(StringBuilder sb, OpenTags open, string name, string rawAttrs)
+    private static void WriteOpen(StringBuilder sb, OpenTags open, string name, string rawAttrs, bool mail)
     {
         if (!Void.Contains(name) && open.Count >= MaxDepth)
         {
@@ -236,7 +262,7 @@ public static partial class HtmlSanitizer
         }
 
         string? href = null, src = null, alt = null, classes = null;
-        string? colspan = null, rowspan = null;
+        string? colspan = null, rowspan = null, style = null;
         foreach (Match a in AttrPattern().Matches(rawAttrs))
         {
             var key = a.Groups[1].Value.ToLowerInvariant();
@@ -244,7 +270,10 @@ public static partial class HtmlSanitizer
             switch (name, key)
             {
                 case ("a", "href"):
-                    href = SafeUrl(value);
+                    href = mail && PlaceholderPattern().IsMatch(value) ? value : SafeUrl(value);
+                    break;
+                case (_, "style") when mail:
+                    style = SafeStyle(value);
                     break;
                 case ("td" or "th", "colspan"):
                     colspan = SafeSpan(value);
@@ -287,6 +316,11 @@ public static partial class HtmlSanitizer
             sb.Append(" href=\"").Append(WebUtility.HtmlEncode(href)).Append("\" rel=\"noopener noreferrer\" target=\"_blank\"");
         }
 
+        if (style is not null)
+        {
+            sb.Append(" style=\"").Append(WebUtility.HtmlEncode(style)).Append('"');
+        }
+
         if (colspan is not null)
         {
             sb.Append(" colspan=\"").Append(colspan).Append('"');
@@ -305,6 +339,30 @@ public static partial class HtmlSanitizer
 
         sb.Append('>');
         open.Push(name);
+    }
+
+    /// <summary>메일 본문 style: 허용한 속성과 안전한 값만 남긴다. 하나도 없으면 null.</summary>
+    private static string? SafeStyle(string value)
+    {
+        var kept = new List<string>();
+        foreach (var declaration in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var colon = declaration.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0)
+            {
+                continue;
+            }
+
+            var property = declaration[..colon].Trim().ToLowerInvariant();
+            var css = declaration[(colon + 1)..].Trim();
+            if (AllowedStyleProperties.Contains(property) && StyleValuePattern().IsMatch(css)
+                && !css.Contains("url", StringComparison.OrdinalIgnoreCase) && !css.Contains("expression", StringComparison.OrdinalIgnoreCase))
+            {
+                kept.Add(property + ":" + css);
+            }
+        }
+
+        return kept.Count == 0 ? null : string.Join(';', kept);
     }
 
     /// <summary>허용한 서식 클래스만 남긴다. 하나도 없으면 null.</summary>

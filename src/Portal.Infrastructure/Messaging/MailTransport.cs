@@ -47,7 +47,7 @@ internal sealed class SmtpMailTransport(IPortalConfig config, ISecretProtector s
         };
         if (config.GetString(ConfigKeys.MailSmtpUser) is { } user)
         {
-            var password = config.GetString(ConfigKeys.MailSmtpPassword) is { } encrypted ? secrets.Unprotect(encrypted) : "";
+            var password = config.GetProtected(ConfigKeys.MailSmtpPassword) is { } encrypted ? secrets.Unprotect(encrypted) : "";
             client.Credentials = new NetworkCredential(user, password);
         }
 

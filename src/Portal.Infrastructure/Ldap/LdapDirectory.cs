@@ -163,7 +163,7 @@ internal sealed class LdapDirectory(IPortalConfig config, ISecretProtector secre
         string? password;
         try
         {
-            password = config.GetString(ConfigKeys.LdapBindPassword) is { } encrypted ? secrets.Unprotect(encrypted) : null;
+            password = config.GetProtected(ConfigKeys.LdapBindPassword) is { } encrypted ? secrets.Unprotect(encrypted) : null;
         }
         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or FormatException)
         {

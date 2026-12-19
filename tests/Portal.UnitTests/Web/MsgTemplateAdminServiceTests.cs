@@ -89,4 +89,17 @@ public sealed class MsgTemplateAdminServiceTests : IAsyncLifetime
         Assert.Single(items[0].Langs);
         Assert.Empty(items[1].Langs);
     }
+
+    [Theory]
+    [InlineData("<p>안내<img src=x onerror&#61;alert(1)></p>", "<p>안내</p>")]
+    [InlineData("<p><a href=\"javascript&#58;alert(1)\">링크</a></p>", "<p><a>링크</a></p>")]
+    [InlineData("<p style=\"font-size:20px\"><a href=\"{{LINK}}\">{{LINK}}</a></p>", "<p style=\"font-size:20px\"><a href=\"{{LINK}}\" rel=\"noopener noreferrer\" target=\"_blank\">{{LINK}}</a></p>")]
+    public async Task SaveAsync_본문은_메일HTML필터로_정제해_저장한다(string body, string stored)
+    {
+        // 2026-12 보안 점검 #4·#6: 엔티티로 감춘 이벤트 속성·스크립트 주소는 금지어 검사를 지나므로 화이트리스트로 정제한다
+        await _service.SaveAsync(Request(body: body), Ct);
+
+        var json = JsonElement.Parse((string)_sp.LastCall(MsgTemplateAdminService.SaveSp).Parameters["P_LANGS_JSON"]!);
+        Assert.Equal(stored, json[0].GetProperty("body").GetString());
+    }
 }

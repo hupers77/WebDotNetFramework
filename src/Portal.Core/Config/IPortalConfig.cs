@@ -14,4 +14,11 @@ public interface IPortalConfig
 
     /// <summary>Y/N 값.</summary>
     bool GetBool(string key);
+
+    /// <summary>
+    /// 암호화해 저장한 비밀값(<c>ENC_YN='Y'</c>, 형식 SECRET)의 보호된 문자열. <c>ISecretProtector.Unprotect</c>로 풀어 쓴다.
+    /// 키가 없거나 값이 비어 있으면 null. 암호화하지 않은 키면 예외(평문 값을 비밀값처럼 다루는 실수 방지).
+    /// 비밀값은 <see cref="GetString"/>으로 읽을 수 없다(예외).
+    /// </summary>
+    string? GetProtected(string key);
 }

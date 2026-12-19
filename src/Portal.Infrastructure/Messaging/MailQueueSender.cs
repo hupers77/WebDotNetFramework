@@ -118,6 +118,16 @@ public sealed partial class MailQueueSender(
         {
             return ex.Message;
         }
+        catch (ConfigValueException ex)
+        {
+            // 설정 형식 오류(포트·Y/N 값 등). 값은 남기지 않고 키만 기록한다
+            return $"CONFIG_{ex.Key}";
+        }
+        catch (CryptographicException)
+        {
+            // SMTP 비밀번호를 풀 수 없음(키 교체·다른 서버에서 암호화). 설정 관리 화면에서 다시 입력해야 한다
+            return "SMTP_PASSWORD_UNREADABLE";
+        }
         catch (SmtpException ex)
         {
             // SmtpFailedRecipientException 메시지에는 주소가 들어가므로 상태 코드만 남긴다

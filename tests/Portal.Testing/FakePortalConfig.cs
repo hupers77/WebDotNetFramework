@@ -33,14 +33,29 @@ public sealed class FakePortalConfig : IPortalConfig
         ["NOTIFY.KEEP_DAYS"] = "90",
     };
 
+    private readonly Dictionary<string, string?> _protected = new(StringComparer.Ordinal);
+
     /// <summary>값을 바꾼다.</summary>
     public FakePortalConfig Set(string key, string? value)
     {
         _values[key] = value;
+        _protected.Remove(key);
         return this;
     }
 
-    public string? GetString(string key) => _values.GetValueOrDefault(key);
+    /// <summary>암호화 저장된 비밀값(보호된 문자열)을 넣는다. 실제 설정처럼 <see cref="GetString"/>으로는 읽을 수 없다.</summary>
+    public FakePortalConfig SetProtected(string key, string? protectedValue)
+    {
+        _protected[key] = protectedValue;
+        _values.Remove(key);
+        return this;
+    }
+
+    public string? GetString(string key) =>
+        _protected.ContainsKey(key) ? throw new ConfigValueException(key, "암호화된 값은 비밀값 전용 API로 읽어야 합니다") : _values.GetValueOrDefault(key);
+
+    public string? GetProtected(string key) =>
+        _values.ContainsKey(key) ? throw new ConfigValueException(key, "암호화되지 않은 값입니다") : _protected.GetValueOrDefault(key) is { Length: > 0 } v ? v : null;
 
     public int GetInt(string key) =>
         int.TryParse(GetString(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : throw new ConfigValueException(key, "정수 값이 없습니다");
