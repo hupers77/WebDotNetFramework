@@ -94,6 +94,8 @@ git checkout -b develop && git push -u origin develop
 
 ## 7. 프레임워크 업데이트 반영
 
+> 반영부터 개발 서버 배포·통합 테스트까지의 전체 체크리스트는 [05-apply-and-integration-test.md](05-apply-and-integration-test.md)에 있습니다. 아래는 요약입니다.
+
 ```bash
 git fetch framework --tags
 git checkout develop && git checkout -b chore/framework-fw-v1.1.0
