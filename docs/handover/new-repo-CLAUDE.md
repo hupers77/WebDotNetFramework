@@ -10,7 +10,7 @@
 
 ## 먼저 읽을 것
 
-1. `docs/handover/README.md` → 01~04 (프레임워크 사용법, 구현 현황, 업무 이관 내용, 저장소 운영 방식)
+1. `docs/handover/README.md` → 01~05 (프레임워크 사용법, 구현 현황, 업무 이관 내용, 저장소 운영 방식, 프레임워크 반영·개발 서버 통합 테스트 체크리스트)
 2. `docs/dev-guide.md` 3장(새 화면 추가 순서), 6장(SP 규칙), 9장(테스트), 10장(MR 체크리스트), 11장(자주 하는 작업)
 3. `docs/framework-design.md` 7장(DB, 기존 업무 테이블 예외), 8장(SP 표준)
 4. `docs/business/` (이 업무의 화면·데이터 흐름, 정리표, 마이그레이션 계획서)
@@ -59,7 +59,7 @@ dotnet test tests/Portal.IntegrationTests                            # 단계 �
 - 작은 PR을 순서대로(화면 하나 또는 기능 하나 = PR 하나). PR 본문에 개발 표준 가이드 10장 체크리스트를 붙입니다.
 - 브랜치: `feature/<이슈>-<요약>` → `develop`(개발계 자동 배포) → `release/*` → `main`(태그, 운영 수동 승인).
 - 사용자가 정한 결정은 `docs/business/`의 결정 표에 날짜와 함께 적습니다(이름 대신 역할). 결정이 필요한 선택지는 추천안과 함께 사용자에게 묻습니다.
-- 프레임워크 업데이트: `git fetch framework --tags` → 태그 병합 → 빌드·단위·통합 테스트 → 변경 스크립트 검토 → MR (`docs/handover/04-new-business-repo.md` 7장).
+- 프레임워크 업데이트: `git fetch framework --tags` → 태그 병합 → 버전별 할 일 반영 → 빌드·단위·통합 테스트 → 개발 서버 배포 → 통합 테스트 → MR. 순서와 확인 항목은 `docs/handover/05-apply-and-integration-test.md`의 체크리스트를 MR 본문에 붙여 하나씩 체크합니다(빠뜨리지 않기 위해 생략하지 않음).
 
 ## 지금 상태 (<날짜> 기준, 계속 고침)
 
