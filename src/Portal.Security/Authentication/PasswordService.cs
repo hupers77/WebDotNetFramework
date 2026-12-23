@@ -7,7 +7,8 @@ using Portal.Security.Passwords;
 
 namespace Portal.Security.Authentication;
 
-/// <summary>본인 비밀번호 변경 (프로그램 <c>MY_PWD_CHG</c>). 현재 비밀번호 확인, 규칙, 재사용 금지를 모두 통과해야 저장한다.</summary>
+/// <summary>본인 비밀번호 변경 (프로그램 <c>MY_PWD_CHG</c>). 현재 비밀번호 확인, 규칙, 재사용 금지를 모두 통과해야 저장한다.
+/// 현재 비밀번호를 틀리면 로그인 실패로 세고 <c>PWD.LOCK_COUNT</c>에 이르면 계정을 잠근다.</summary>
 public sealed class PasswordService(
     ISpExecutor sp,
     IPasswordHasher hasher,
@@ -32,7 +33,12 @@ public sealed class PasswordService(
         var current = history.FirstOrDefault(h => h.SeqNo == 0);
         if (current is null || !hasher.Verify(currentPassword, current.PwdHash, current.PwdSalt))
         {
-            throw new BizException(PasswordMessageKeys.CurrentMismatch);
+            // 열려 있는 화면에서 현재 비밀번호를 계속 넣어 보지 못하게 로그인 실패와 같은 횟수로 센다. 잠기면 다음 요청에서 세션도 끝난다
+            var failed = await sp.QuerySingleAsync<LoginFailResult>(
+                AuthSp.LoginFail,
+                new { P_LOGIN_USER_ID = userId, P_LOGIN_RESULT_CD = LoginResultCodes.FailPassword, P_AUTH_METHOD_CD = AuthMethods.Form, P_USER_AGENT = (string?)null },
+                cancellationToken);
+            throw new BizException(failed is { LockYn: "Y" } ? AuthMessageKeys.Locked : PasswordMessageKeys.CurrentMismatch);
         }
 
         var violations = policy.Validate(newPassword, userId);

@@ -1,0 +1,23 @@
+-- 부서에 속한 사용자가 부서를 통해 받는 역할(설계서 6장 권한 평가 규칙 1의 부서 역할 부분. UFN_USER_ROLES와 같은 규칙이므로 한쪽을 바꾸면 다른 쪽도 고친다).
+-- 부서나 상위 부서를 바꾸는 저장 SP가 바꾸기 전후를 비교해, 새로 생기는 역할을 줘도 되는지 확인할 때 쓴다.
+CREATE FUNCTION [FW].[UFN_DEPT_ROLES] (@P_DEPT_ID VARCHAR(20))
+RETURNS TABLE
+AS
+RETURN
+  WITH [DEPT_PATH] AS (
+    SELECT D.[DEPT_ID], D.[PARENT_DEPT_ID], 0 AS [DEPTH]
+      FROM [FW].[TB_DEPT] D
+     WHERE D.[DEPT_ID] = @P_DEPT_ID
+    UNION ALL
+    SELECT P.[DEPT_ID], P.[PARENT_DEPT_ID], C.[DEPTH] + 1
+      FROM [DEPT_PATH] C
+      JOIN [FW].[TB_DEPT] P ON P.[DEPT_ID] = C.[PARENT_DEPT_ID]
+     WHERE C.[DEPTH] < 20
+  )
+  SELECT DISTINCT DR.[ROLE_ID]
+    FROM [DEPT_PATH] DP
+    JOIN [FW].[TB_DEPT] D ON D.[DEPT_ID] = DP.[DEPT_ID]
+    JOIN [FW].[TB_DEPT_ROLE] DR ON DR.[DEPT_ID] = DP.[DEPT_ID]
+   WHERE (DP.[DEPTH] = 0 OR DR.[INHERIT_YN] = 'Y')
+     AND D.[USE_YN] = 'Y' AND CAST(GETDATE() AS DATE) BETWEEN D.[START_DT] AND D.[END_DT]
+     AND CAST(GETDATE() AS DATE) BETWEEN DR.[START_DT] AND DR.[END_DT];

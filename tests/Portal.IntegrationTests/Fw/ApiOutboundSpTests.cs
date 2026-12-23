@@ -70,6 +70,33 @@ public sealed class ApiOutboundSpTests(DbFixture fixture)
         await Assert.ThrowsAsync<BizException>(() => service.SaveAsync(new ApiOutboundSaveRequest { Rows = [keep] }, Ct));
     }
 
+    [Theory]
+    [InlineData("https://other.example.net/api")]
+    [InlineData("https://erp.example.com:8443/api")]
+    [InlineData("https://erp.example.com.evil.example/api")]
+    public async Task 접속서버를_바꾸면_비밀값을_다시_입력해야한다(string url)
+    {
+        await using var db = await fixture.BeginAsync();
+        var service = new ApiOutboundAdminService(db.Sp, new Plain());
+        await service.SaveAsync(new ApiOutboundSaveRequest { Rows = [Row()] }, Ct);
+
+        async Task SaveAsync(string baseUrl, string secret)
+        {
+            var row = Row(stat: "U");
+            row.BaseUrl = baseUrl;
+            row.NewSecret = secret;
+            row.RowVer = (await service.GetListAsync(Ct)).Items.Single(t => t.TargetKey == "T_ERP").RowVer;
+            await service.SaveAsync(new ApiOutboundSaveRequest { Rows = [row] }, Ct);
+        }
+
+        await SaveAsync("https://erp.example.com/api/v2", ""); // 같은 서버의 경로만 바꾸는 것은 된다
+        await SaveAsync(url, "tok-2");                          // 비밀값을 함께 넣으면 된다
+        await SaveAsync("https://erp.example.com/api", "tok-1");
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => SaveAsync(url, ""));
+        Assert.Equal("MSG.SECRET_REENTER", ex.MessageKey);
+    }
+
     [Fact]
     public async Task 중복키는_오류()
     {

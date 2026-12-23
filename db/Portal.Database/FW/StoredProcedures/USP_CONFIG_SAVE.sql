@@ -2,6 +2,7 @@
 -- 키 추가·삭제는 하지 않고 값만 바꾼다(키는 초기 데이터가 관리). 값이 실제로 바뀐 행만 반영하고
 -- 변경 이력(TB_CONFIG_HIST)과 감사 로그를 남긴 뒤 캐시 버전(CONFIG)을 올려 모든 서버에 반영한다.
 -- SECRET 값은 이력·감사 로그에 남기지 않는다(변경 사실만 기록).
+-- 메일·LDAP 서버 주소·포트·암호화 여부를 바꾸면 저장된 비밀번호도 같이 다시 입력해야 한다(비밀번호가 다른 서버로 나가지 않게, fw-v1.18.0).
 -- 결과: AFFECTED_CNT (실제로 바뀐 설정 수)
 CREATE PROCEDURE [FW].[USP_CONFIG_SAVE]
   @P_ROWS       [FW].[TVP_CONFIG] READONLY,
@@ -41,6 +42,14 @@ BEGIN
         OR (C.[CONFIG_VAL] IS NULL AND R.[CONFIG_VAL] IS NOT NULL)
         OR (C.[CONFIG_VAL] IS NOT NULL AND R.[CONFIG_VAL] IS NULL);
     SET @CNT = @@ROWCOUNT;
+
+    IF EXISTS (SELECT 1
+                 FROM (VALUES ('MAIL.SMTP_HOST', 'MAIL.SMTP_PASSWORD'), ('MAIL.SMTP_PORT', 'MAIL.SMTP_PASSWORD'), ('MAIL.SMTP_SSL', 'MAIL.SMTP_PASSWORD'),
+                              ('LDAP.HOST', 'LDAP.BIND_PASSWORD'), ('LDAP.PORT', 'LDAP.BIND_PASSWORD'), ('LDAP.USE_SSL', 'LDAP.BIND_PASSWORD')) K ([ADDR_KEY], [SECRET_KEY])
+                 JOIN @CHANGED C ON C.[CONFIG_KEY] = K.[ADDR_KEY]
+                 JOIN [FW].[TB_CONFIG] S ON S.[CONFIG_KEY] = K.[SECRET_KEY] AND S.[CONFIG_VAL] IS NOT NULL
+                WHERE NOT EXISTS (SELECT 1 FROM @CHANGED N WHERE N.[CONFIG_KEY] = K.[SECRET_KEY]))
+      THROW 50003, 'MSG.SECRET_REENTER', 1;
 
     IF @CNT > 0
     BEGIN

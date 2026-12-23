@@ -72,6 +72,9 @@ public static class ConfigKeys
     /// <summary>세션 토큰 교체 주기(분, 0이면 교체 안 함). 세션 확인 SP가 읽는다.</summary>
     public const string SessionRotateMinutes = "SESSION.ROTATE_MINUTES";
 
+    /// <summary>로그인 후 최대 사용 시간(시간, 0이면 제한 없음). 세션 확인 SP가 읽는다.</summary>
+    public const string SessionMaxHours = "SESSION.MAX_HOURS";
+
     /// <summary>미접속 휴면 전환(일).</summary>
     public const string UserDormantDays = "USER.DORMANT_DAYS";
 

@@ -163,6 +163,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `PWD.LOCK_COUNT` | 5 | INT | N | 실패 잠금 횟수 |
 | `PWD.LOCK_MINUTES` | 30 | INT | N | 자동 해제 시간 (0 = 관리자 해제만) |
 | `SESSION.IDLE_MINUTES` | 30 | INT | N | 비활동 만료 |
+| `SESSION.MAX_HOURS` | 12 | INT | N | 로그인 후 최대 사용 시간 (0 = 제한 없음) |
 | `SESSION.CONCURRENT_POLICY` | KICK\_OLD | STRING | N | KICK\_OLD / DENY\_NEW / ALLOW |
 | `SESSION.KEEP_DAYS` | 30 | INT | N | 끝난 세션 행 보관 기간(일). 로그인 기록은 따로 10년 보관 |
 | `USER.DORMANT_DAYS` | 365 | INT | N | 미접속 휴면 전환 (일, 0이면 휴면 전환 안 함) |

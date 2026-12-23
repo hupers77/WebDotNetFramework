@@ -156,6 +156,7 @@ Portal.sln
 | 항목 | 기본값 | 설정 키 |
 | --- | --- | --- |
 | 세션 비활동 만료 | 30분 (만료 5분 전 연장 안내) | `SESSION.IDLE_MINUTES` |
+| 세션 최대 사용 시간 | 로그인 후 12시간 (계속 쓰고 있어도 다시 로그인) | `SESSION.MAX_HOURS` |
 | 중복 로그인 | 후입자 우선(기존 세션 종료) | `SESSION.CONCURRENT_POLICY` |
 | 인증 쿠키 | `__Host-` 접두어, Secure, HttpOnly, SameSite=Lax | (코드 고정 보안값) |
 | 로그인 실패 잠금 | 5회, 관리자 해제 또는 30분 후 자동 해제 | `PWD.LOCK_COUNT`, `PWD.LOCK_MINUTES` |

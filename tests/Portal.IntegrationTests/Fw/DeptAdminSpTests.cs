@@ -26,14 +26,14 @@ public sealed class DeptAdminSpTests(DbFixture fixture)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>본사에 부서 3단(ROOT > CHILD > GRAND), 협력사 1곳, 포털 관리자(현재 사용자)를 만든다.</summary>
-    private static async Task<TestDb> BeginAsync(DbFixture fixture)
+    private static async Task<TestDb> BeginAsync(DbFixture fixture, string adminRole = "PORTAL_ADMIN")
     {
         var db = await fixture.BeginAsync();
         await db.SeedCompanyAsync(Partner);
         await db.SeedDeptAsync(Root, "HQ");
         await db.SeedDeptAsync(Child, "HQ", Root);
         await db.SeedDeptAsync(Grand, "HQ", Child);
-        await db.SeedUserAsync(Admin, "HQ", "EMP", null, "PORTAL_ADMIN");
+        await db.SeedUserAsync(Admin, "HQ", "EMP", null, adminRole);
         db.AsUser(Admin, "HQ", "EMP");
         return db;
     }
@@ -120,7 +120,7 @@ public sealed class DeptAdminSpTests(DbFixture fixture)
     [Fact]
     public async Task 역할_상속여부를고치고빼고_감사로그에전후가남는다()
     {
-        await using var db = await BeginAsync(fixture);
+        await using var db = await BeginAsync(fixture, "SYS_ADMIN"); // 감사자 역할은 시스템 관리자만 준다
         await SaveAsync(db, Root, null, roles: [Role("EMP_USER"), Role("SECURITY_AUDITOR")]);
 
         await SaveAsync(db, Root, null, roles: [Role("EMP_USER", "N")]);
@@ -134,7 +134,7 @@ public sealed class DeptAdminSpTests(DbFixture fixture)
     [Fact]
     public async Task 사용안함부서는_소속계정에역할을주지않는다()
     {
-        await using var db = await BeginAsync(fixture);
+        await using var db = await BeginAsync(fixture, "SYS_ADMIN"); // 감사자 역할은 시스템 관리자만 준다
         await db.SeedUserAsync("it.d.member", "HQ", "EMP", Grand);
         await SaveAsync(db, Root, null, roles: [Role("SECURITY_AUDITOR")]);
         var inherited = await db.ColumnAsync<string>("SELECT ROLE_ID FROM FW.UFN_USER_ROLES('it.d.member')");

@@ -136,8 +136,8 @@ public sealed class SessionBindingTests(DbFixture fixture)
         await db.ExecAsync("UPDATE FW.TB_USER_SESSION SET ROTATE_DT = DATEADD(SECOND, -61, ROTATE_DT) WHERE USER_ID = 'it.rotate'");
         var expiredOld = await auth.CheckSessionAsync(oldToken, extend: true, Agent);
         Assert.Null(expiredOld.User);
-        Assert.Null(expiredOld.EndReasonCd);
-        Assert.Equal("it.rotate", (await auth.CheckSessionAsync(newToken, extend: true, Agent)).User!.UserId);
+        Assert.Equal(LoginResultCodes.Hijack, expiredOld.EndReasonCd); // fw-v1.18.0: 새 토큰이 쓰인 뒤에 옛 토큰이 다시 오면 복사된 쿠키로 보고 세션을 끝낸다
+        Assert.Null((await auth.CheckSessionAsync(newToken, extend: true, Agent)).User);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public sealed class SessionBindingTests(DbFixture fixture)
         AsAnonymous(db, "10.9.9.1");
         var auth = NewAuth(db, PasswordOnly());
         var login = await auth.LoginAsync(Req("it.rotate"));
-        await db.ExecAsync("UPDATE FW.TB_USER_SESSION SET LOGIN_DT = DATEADD(DAY, -1, LOGIN_DT) WHERE USER_ID = 'it.rotate'");
+        await db.ExecAsync("UPDATE FW.TB_USER_SESSION SET LOGIN_DT = DATEADD(HOUR, -11, LOGIN_DT) WHERE USER_ID = 'it.rotate'");
 
         Assert.Equal("N", (await auth.CheckSessionAsync(login.SessionToken, extend: true, Agent)).User!.RotateDueYn);
     }

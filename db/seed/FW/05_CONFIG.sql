@@ -28,6 +28,7 @@ USING (VALUES
   (N'SESSION.BIND_UA', N'Y', N'BOOL', N'N', N'SESSION', N'세션을 로그인한 브라우저(User-Agent)에 묶기(Y면 다른 브라우저에서 온 같은 쿠키는 세션 종료)', N'N'),
   (N'SESSION.BIND_IP', N'Y', N'BOOL', N'N', N'SESSION', N'세션을 로그인한 IP에 묶기(Y면 다른 IP에서 온 같은 쿠키는 세션 종료. 프록시 뒤면 Portal:ForwardedHeaders 설정 필요)', N'N'),
   (N'SESSION.ROTATE_MINUTES', N'15', N'INT', N'N', N'SESSION', N'세션 토큰 교체 주기(분, 0 = 교체 안 함). 교체 직전 토큰은 60초 동안만 인정', N'N'),
+  (N'SESSION.MAX_HOURS', N'12', N'INT', N'N', N'SESSION', N'로그인 후 최대 사용 시간(시간, 0 = 제한 없음). 계속 쓰고 있어도 지나면 다시 로그인', N'N'),
   (N'USER.DORMANT_DAYS', N'365', N'INT', N'N', N'USER', N'미접속 휴면 전환(일, 0 = 휴면 전환 안 함)', N'N'),
   (N'USER.DORMANT_NOTICE_DAYS', N'30', N'INT', N'N', N'USER', N'휴면 전환 사전 안내(전환 며칠 전, 안내 후 이 기간이 지나야 전환)', N'N'),
   (N'FILE.MAX_SIZE_MB', N'20', N'INT', N'N', N'FILE', N'파일 1개 최대 크기(MB)', N'N'),

@@ -1,5 +1,5 @@
 -- 본인 비밀번호 변경. 정책·현재 비밀번호·재사용 검사는 애플리케이션이 끝낸 뒤 새 해시만 넘긴다. 프로그램: MY_PWD_CHG
--- 현재 해시를 이력으로 옮기고 이력은 PWD.HISTORY_COUNT개만 남긴다. 변경 강제 표시를 끈다.
+-- 현재 해시를 이력으로 옮기고 이력은 PWD.HISTORY_COUNT개만 남긴다. 변경 강제 표시를 끄고 실패 횟수를 0으로 한다.
 -- 감사 로그에는 변경 사실만 남기고 해시는 기록하지 않는다.
 -- 같은 사용자의 다른 활성 세션은 같은 트랜잭션에서 끊는다(END_REASON_CD = PWD_CHANGED). @P_KEEP_SESSION_HASH(지금 화면의 세션, 방금 교체된 토큰이면 PREV_SESSION_ID)는 남긴다.
 -- 비밀번호가 새어 바꾼 경우 이미 들어와 있던 다른 세션이 남지 않게 한다(2026-12 보안 점검 #8, #17).
@@ -45,7 +45,7 @@ BEGIN
     END
 
     UPDATE [FW].[TB_USER]
-       SET [PWD_HASH] = @P_PWD_HASH, [PWD_SALT] = @P_PWD_SALT, [PWD_CHG_DT] = @NOW, [PWD_CHG_REQ_YN] = 'N',
+       SET [PWD_HASH] = @P_PWD_HASH, [PWD_SALT] = @P_PWD_SALT, [PWD_CHG_DT] = @NOW, [PWD_CHG_REQ_YN] = 'N', [LOGIN_FAIL_CNT] = 0,
            [UPD_ID] = @P_USER_ID, [UPD_DT] = @NOW
      WHERE [USER_ID] = @P_USER_ID;
 
