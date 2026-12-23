@@ -38,6 +38,30 @@ public sealed class SessionLifecycleTests(DbFixture fixture)
             "UPDATE FW.TB_USER_SESSION SET LOGIN_DT = DATEADD(MINUTE, -@M, LOGIN_DT), LAST_ACCESS_DT = DATEADD(MINUTE, -@M, LAST_ACCESS_DT), ROTATE_DT = DATEADD(MINUTE, -@M, ROTATE_DT) WHERE USER_ID = @U",
             ("@M", minutes), ("@U", User));
 
+    /// <summary>계정이나 회사를 못 쓰게 되면 열린 세션도 다음 요청에서 끝난다. 상태 코드를 새로 만들면 여기에도 넣는다.</summary>
+    [Theory]
+    [InlineData("UPDATE FW.TB_USER SET USER_STAT_CD = 'PENDING' WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_USER SET USER_STAT_CD = 'LOCKED' WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_USER SET USER_STAT_CD = 'DORMANT' WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_USER SET USER_STAT_CD = 'EXPIRED' WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_USER SET USER_STAT_CD = 'RETIRED' WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_USER SET LOCK_YN = 'Y', LOCK_DT = SYSUTCDATETIME() WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_USER SET ACCOUNT_END_DT = '2020-01-01' WHERE USER_ID = 'it.life'")]
+    [InlineData("UPDATE FW.TB_COMPANY SET USE_YN = 'N' WHERE COMPANY_CD = 'HQ'")]
+    [InlineData("UPDATE FW.TB_COMPANY SET CONTRACT_END_DT = '2020-01-01' WHERE COMPANY_CD = 'HQ'")]
+    public async Task 못쓰게된계정의_열린세션은_끝나고_되살아나지않는다(string change)
+    {
+        var (db, auth, token) = await LoginAsync();
+        await using var _ = db;
+        await db.ExecAsync(change);
+
+        Assert.Equal(LoginResultCodes.Disabled, (await auth.CheckSessionAsync(token, extend: true, Agent)).EndReasonCd);
+
+        await db.ExecAsync("UPDATE FW.TB_USER SET USER_STAT_CD = 'ACTIVE', LOCK_YN = 'N', ACCOUNT_END_DT = NULL WHERE USER_ID = 'it.life'");
+        await db.ExecAsync("UPDATE FW.TB_COMPANY SET USE_YN = 'Y', CONTRACT_END_DT = NULL WHERE COMPANY_CD = 'HQ'");
+        Assert.Null((await auth.CheckSessionAsync(token, extend: true, Agent)).User);
+    }
+
     [Fact]
     public async Task 최대사용시간이_지나면_계속쓰고있어도_끝난다()
     {
