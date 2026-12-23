@@ -176,6 +176,8 @@ Controller에는 업무 로직을 두지 않습니다. 사용자 ID·언어·IP�
 5. 업무 저장 SP는 화면이 넘긴 `FILE_GROUP_ID`가 그 업무 행이 이미 가진 묶음이거나 본인이 올린 확정 전 묶음인지 확인한 뒤 확정합니다(게시판 `USP_POST_SAVE` 참고). 확인하지 않으면 남의 묶음 ID를 자기 기록에 붙여 그 파일을 받아 갈 수 있습니다. `USP_FILE_GROUP_CONFIRM_EXEC`에 `@P_RECORD_GROUP_ID = ISNULL(그 행이 지금 가진 묶음 ID, 0)`을 넘기면 SP가 이 확인을 대신 합니다(fw-v1.19.0).
 6. 결재가 끝난 문서처럼 첨부를 바꾸면 안 되는 상태가 있으면 기록 단위 권한 SP가 `VIEW_YN`과 함께 `EDIT_YN`을 돌려줍니다. `N`이면 보고 받을 수만 있고 추가·삭제는 `MSG.FILE_RECORD_LOCKED`로 거절됩니다.
 
+권한·데이터 범위·첨부·비밀값·로그를 다루는 SP는 단위 테스트 `SpSecurityRuleTests`가 공통 검사를 부르는지 확인합니다. 걸리면 검사를 넣고, 필요 없는 SP면 파일에 `-- SECURITY-OK(규칙이름): 이유`를 적습니다(규칙은 `docs/security/apply-to-business-repos.md` 12장).
+
 허용 확장자는 공통코드 `FILE_EXT`, 크기·개수는 설정 `FILE.MAX_SIZE_MB`·`FILE.MAX_COUNT`가 정합니다. 실행·스크립트 형식(exe, js, html, svg 등)은 코드에 추가해도 `FileService`가 막고, 내용이 확장자와 맞는지(매직 넘버)도 확인합니다. 저장소 폴더는 `appsettings.json`의 `Portal:File:StorageRoot`(웹 루트 밖, 실행 권한 없음, 백업 대상)이고, 파일 이름은 GUID라 원래 이름은 DB에만 있습니다. IIS는 요청 본문 한도가 따로 있으므로 `FILE.MAX_SIZE_MB`를 30MB보다 크게 올리면 `web.config`의 `requestLimits maxAllowedContentLength`도 함께 올립니다.
 
 ## 4. C# 코딩 규칙
