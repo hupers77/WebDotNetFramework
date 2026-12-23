@@ -12,8 +12,15 @@ namespace Portal.Infrastructure.Files;
 /// 첨부 업로드·다운로드·삭제 (설계서 9장, 개발 표준 가이드 체크리스트 "FileService만 썼다").
 /// 확장자 차단, 내용 확인(매직 넘버), 크기 제한, GUID 저장 이름, SHA-256 기록을 여기서 하고,
 /// 허용 확장자·개수·회사 격리는 SP가 다시 확인한다. 프로그램 권한은 호출하는 Controller가 확인한다.
+/// 업무 기록 첨부의 기록 단위 권한은 업무 저장소가 등록한 <see cref="IFileGroupAccessPolicy"/>에 묻는다.
 /// </summary>
-public sealed partial class FileService(ISpExecutor sp, IFileStorage storage, IPortalConfig config, TimeProvider time, ILogger<FileService> logger)
+public sealed partial class FileService(
+    ISpExecutor sp,
+    IFileStorage storage,
+    IPortalConfig config,
+    TimeProvider time,
+    ILogger<FileService> logger,
+    IEnumerable<IFileGroupAccessPolicy>? accessPolicies = null)
 {
     private const long Megabyte = 1024 * 1024;
 
@@ -96,9 +103,62 @@ public sealed partial class FileService(ISpExecutor sp, IFileStorage storage, IP
     /// <summary>
     /// 묶음의 기록 단위 권한(볼 수 있는지, 만든 사람인지). 없는 묶음이면 null.
     /// 프로그램 권한을 확인한 뒤 부르고, <paramref name="manager"/>에는 묶음 프로그램의 UPDATE 권한 여부를 넘긴다.
+    /// 업무 기록 묶음은 등록된 <see cref="IFileGroupAccessPolicy"/>가 판단하고, 정책이 없는 프로그램은 설정 <c>FILE.RECORD_VIEW_STRICT</c>를 따른다
+    /// (N: 프로그램 권한과 회사 격리까지만, Y: 거부).
     /// </summary>
-    public Task<FileGroupAccessDto?> GetAccessAsync(long fileGroupId, bool manager, CancellationToken cancellationToken = default) =>
-        sp.QuerySingleAsync<FileGroupAccessDto>("FW.USP_FILE_GROUP_ACCESS_GET", new { P_FILE_GROUP_ID = fileGroupId, P_MANAGER_YN = manager ? "Y" : "N" }, cancellationToken);
+    public async Task<FileGroupAccessDto?> GetAccessAsync(long fileGroupId, bool manager, CancellationToken cancellationToken = default)
+    {
+        var access = await sp.QuerySingleAsync<FileGroupAccessDto>(
+            "FW.USP_FILE_GROUP_ACCESS_GET", new { P_FILE_GROUP_ID = fileGroupId, P_MANAGER_YN = manager ? "Y" : "N" }, cancellationToken);
+        if (access is { ViewYn: "Y" } && !await CanViewRecordAsync(access, manager, cancellationToken))
+        {
+            access.ViewYn = "N";
+        }
+
+        return access;
+    }
+
+    /// <summary>묶음 종류별 기록 규칙. 게시글·임시 묶음은 SP가 이미 판단했고, 종류를 모르면(이전 SP 등) 거부한다.</summary>
+    private async Task<bool> CanViewRecordAsync(FileGroupAccessDto access, bool manager, CancellationToken cancellationToken)
+    {
+        if (access.RuleCd is FileGroupRules.Temp or FileGroupRules.Post)
+        {
+            return true;
+        }
+
+        if (access.RuleCd != FileGroupRules.Record)
+        {
+            LogUnknownRule(logger, access.FileGroupId, access.RuleCd);
+            return false;
+        }
+
+        var policies = accessPolicies?.Where(p => p.CanHandle(access.ProgramId)).ToList() ?? [];
+        if (policies.Count == 0)
+        {
+            return !config.GetBool(ConfigKeys.FileRecordViewStrict);
+        }
+
+        var request = new FileGroupAccessRequest(access.FileGroupId, access.ProgramId, manager);
+        try
+        {
+            foreach (var policy in policies)
+            {
+                if (!await policy.CanViewAsync(request, cancellationToken))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+#pragma warning disable CA1031 // 업무 정책이 어떤 이유로 실패해도 첨부를 열어 주지 않는다(fail-closed)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            LogPolicyFailed(logger, ex, access.ProgramId, access.FileGroupId);
+            return false;
+        }
+    }
 
     /// <summary>
     /// 다운로드 횟수를 올리고 내용을 연다. 호출자가 READ 권한을 확인한 뒤 부른다.
@@ -180,6 +240,12 @@ public sealed partial class FileService(ISpExecutor sp, IFileStorage storage, IP
 
     [LoggerMessage(Level = LogLevel.Error, Message = "첨부 무결성 오류: 저장된 파일의 SHA-256이 기록과 다릅니다 (파일 {FileId}, 경로 {StoredPath})")]
     private static partial void LogIntegrityFailed(ILogger logger, long fileId, string storedPath);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "첨부 기록 권한 확인 실패로 거부: 업무 정책 오류 (프로그램 {ProgramId}, 묶음 {FileGroupId})")]
+    private static partial void LogPolicyFailed(ILogger logger, Exception exception, string programId, long fileGroupId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "첨부 기록 권한 확인 실패로 거부: 묶음 종류를 알 수 없습니다. DB를 fw-v1.17.0 이상으로 배포했는지 확인하세요 (묶음 {FileGroupId}, 종류 '{RuleCd}')")]
+    private static partial void LogUnknownRule(ILogger logger, long fileGroupId, string ruleCd);
 
     /// <summary>본문 사진으로 보여 줄 수 있는 확장자의 Content-Type. 사진이 아니면 null (SVG는 스크립트를 담을 수 있어 넣지 않는다).</summary>
     public static string? ImageContentType(string ext) => ext.ToLowerInvariant() switch

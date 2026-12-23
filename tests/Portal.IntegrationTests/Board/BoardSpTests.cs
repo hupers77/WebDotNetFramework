@@ -56,6 +56,10 @@ public sealed class BoardSpTests(DbFixture fixture)
 
     private sealed class FileAccessRow
     {
+        public string ProgramId { get; set; } = "";
+
+        public string RuleCd { get; set; } = "";
+
         public string OwnerYn { get; set; } = "";
 
         public string ViewYn { get; set; } = "";
@@ -626,6 +630,8 @@ public sealed class BoardSpTests(DbFixture fixture)
         Assert.Equal(("N", "Y"), (otherOpen!.OwnerYn, otherOpen.ViewYn));
         Assert.Equal(("N", "N"), (otherTemp!.OwnerYn, otherTemp.ViewYn));
         Assert.Equal(("N", "Y"), (otherPlain!.OwnerYn, otherPlain.ViewYn));
+        Assert.Equal(("POST", "POST", "TEMP", "RECORD"), (otherSecret.RuleCd, otherOpen.RuleCd, otherTemp.RuleCd, otherPlain.RuleCd));
+        Assert.Equal("IT_BRD", otherPlain.ProgramId);
         Assert.Equal("N", partnerSecret!.ViewYn);
         Assert.Equal("Y", managerSecret!.ViewYn);
         Assert.Null(await AccessAsync(db, -1));

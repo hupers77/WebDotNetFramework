@@ -34,6 +34,7 @@ USING (VALUES
   (N'FILE.MAX_COUNT', N'10', N'INT', N'N', N'FILE', N'첨부 묶음 하나의 최대 파일 수', N'N'),
   (N'FILE.DELETED_KEEP_DAYS', N'30', N'INT', N'N', N'FILE', N'삭제한 첨부 파일을 저장소에서 지우기까지 기간(일)', N'N'),
   (N'FILE.VERIFY_HASH', N'Y', N'BOOL', N'N', N'FILE', N'내려줄 때마다 저장된 SHA-256과 비교(다르면 내려주지 않고 보안 로그)', N'N'),
+  (N'FILE.RECORD_VIEW_STRICT', N'N', N'BOOL', N'N', N'FILE', N'기록 단위 권한 정책이 없는 프로그램의 업무 기록 첨부 거부(N이면 프로그램 권한과 회사 격리까지만 확인)', N'N'),
   (N'FILE.ZIP_INSPECT', N'Y', N'BOOL', N'N', N'FILE', N'일반 ZIP 안에 차단 확장자·경로 조작 항목이 있으면 거부', N'N'),
   (N'FILE.ZIP_MAX_ENTRIES', N'10000', N'INT', N'N', N'FILE', N'ZIP 계열(zip, docx, xlsx, pptx, hwpx) 항목 수 한도', N'N'),
   (N'FILE.ZIP_MAX_UNCOMPRESSED_MB', N'1024', N'INT', N'N', N'FILE', N'ZIP 계열을 풀었을 때 크기 합 한도(MB, 압축 폭탄 방지)', N'N'),

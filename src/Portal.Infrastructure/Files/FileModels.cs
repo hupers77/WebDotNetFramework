@@ -96,17 +96,37 @@ public sealed class StoredFileDto
 /// <summary>
 /// 첨부 묶음의 기록 단위 권한 (<c>FW.USP_FILE_GROUP_ACCESS_GET</c>). 프로그램 권한을 확인한 뒤에 본다:
 /// 게시글 묶음은 글을 볼 수 있어야 하고, 임시 묶음은 올린 사람만 보며, 남의 묶음을 바꾸려면 UPDATE 권한이 있어야 한다.
+/// 업무 기록 묶음(<see cref="FileGroupRules.Record"/>)은 <see cref="IFileGroupAccessPolicy"/>가 이어서 판단한다.
 /// </summary>
 public sealed class FileGroupAccessDto
 {
     /// <summary>묶음 ID.</summary>
     public long FileGroupId { get; set; }
 
+    /// <summary>묶음 프로그램.</summary>
+    public string ProgramId { get; set; } = "";
+
+    /// <summary>묶음 종류 (<see cref="FileGroupRules"/>).</summary>
+    public string RuleCd { get; set; } = "";
+
     /// <summary>Y면 묶음을 만든 사람.</summary>
     public string OwnerYn { get; set; } = "N";
 
     /// <summary>Y면 볼 수 있다.</summary>
     public string ViewYn { get; set; } = "N";
+}
+
+/// <summary>첨부 묶음에 적용하는 기록 규칙 (<c>FW.USP_FILE_GROUP_ACCESS_GET</c>의 <c>RULE_CD</c>).</summary>
+public static class FileGroupRules
+{
+    /// <summary>확정 전 임시 묶음: 올린 사람만.</summary>
+    public const string Temp = "TEMP";
+
+    /// <summary>게시글의 첨부·본문 사진: 글 보기 규칙.</summary>
+    public const string Post = "POST";
+
+    /// <summary>업무 기록 첨부: 업무 저장소가 등록한 정책.</summary>
+    public const string Record = "RECORD";
 }
 
 /// <summary>업로드 결과 (<c>FW.USP_FILE_SAVE</c>).</summary>
