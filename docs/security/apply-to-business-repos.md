@@ -1,6 +1,6 @@
 # 보안 점검 결과를 업무 저장소에 반영하는 방법
 
-> 1~6장은 2026-10 점검(`fw-v1.2.0`), 7장은 2026-12 점검 조치(`fw-v1.10.0`~`fw-v1.14.0`), 8장은 세션·업로드 보완(`fw-v1.15.0`~)입니다.
+> 1~6장은 2026-10 점검(`fw-v1.2.0`), 7장은 2026-12 점검 조치(`fw-v1.10.0`~`fw-v1.14.0`), 8장은 세션·업로드 보완(`fw-v1.15.0`~`fw-v1.16.0`), 9장은 업무 기록 첨부의 기록 단위 권한(`fw-v1.17.0`)입니다.
 > 반영 순서와 개발 서버 통합 테스트 확인 항목은 모든 버전을 합쳐 [이관 문서 05](../handover/05-apply-and-integration-test.md)에 체크리스트로 정리했습니다. 반영 MR에는 그 체크리스트를 씁니다.
 
 기준 시점: 2026-10-31. 대상 변경은 프레임워크 PR #66(보안 점검과 취약점 패치)과 PR #67(이 안내, 점검 skill, 버전 1.2.0)입니다. 점검 결과 전체는 [2026-10-security-audit.md](2026-10-security-audit.md)에 있습니다.
@@ -101,7 +101,7 @@ git grep -n -l "USP_FILE_GROUP_CONFIRM_EXEC" -- 'db/Portal.Database' ':!db/Porta
 2. 회사·부서·본인만 보는 기록은 목록 SP뿐 아니라 **한 건 조회·수정·삭제 SP에도 같은 조건**을 넣습니다.
 3. 권한이 없으면 `MSG.NOT_FOUND`로 답합니다. 기록이 있는지조차 알려 주지 않기 위해서입니다.
 
-**첨부 다운로드의 현재 한계**: 공통 `/File/Download`·`/File/Image`는 이제 게시글 첨부·본문 사진에 글 보기 규칙을 적용합니다. 그러나 업무 기록에 붙은 묶음은 **묶음 프로그램 권한과 회사 격리까지만** 확인합니다. 그 프로그램 읽기 권한이 있으면 같은 회사의 다른 기록 첨부도 번호로 받을 수 있습니다. 업무 기록 첨부에 "그 기록을 볼 수 있는 사람만" 규칙이 필요하면, 업무 저장소에서 프레임워크 파일을 고치지 말고 **프레임워크 저장소에 확장 지점(묶음 프로그램별 업무 접근 확인 SP 연결)을 먼저 요청**합니다. 그 전까지는 민감한 첨부를 프로그램 단위로 나누어(예: 보안 반출 첨부는 별도 프로그램) 권한으로 막습니다.
+**첨부 다운로드**: 공통 `/File/Download`·`/File/Image`·`/File/List`·`/File/DownloadZip`은 업무 Controller를 거치지 않습니다. 업무 기록에 붙은 묶음에 "그 기록을 볼 수 있는 사람만" 규칙을 적용하려면 `fw-v1.17.0`부터 **묶음 프로그램마다 기록 단위 권한 SP를 등록**합니다(9장). 등록하지 않으면 묶음 프로그램 권한과 회사 격리까지만 확인하므로, 그 프로그램 읽기 권한이 있는 사람은 다른 기록의 첨부도 번호로 받을 수 있습니다.
 
 ### 3-5. `web.config` (새 파일)
 
@@ -261,3 +261,73 @@ END
 - 매크로 문서(docm 등)를 docx로 이름만 바꾸면 `DOCM`으로 판정되어 거부됩니다. 매크로 문서를 받아야 하면 `docm` 확장자와 `ATTR1 = DOCM`을 따로 추가합니다.
 - 다운로드할 때마다 저장된 SHA-256을 확인합니다(`FILE.VERIFY_HASH`). `MSG.FILE_INTEGRITY` 오류가 나면 저장소 파일이 바뀐 것이므로 서버 로그(첨부 무결성 오류)의 파일 ID로 원인을 확인합니다.
 - 이전 버전에서 올린 파일은 `DETECTED_TYPE_CD`가 비어 있습니다(다운로드 해시 확인은 그대로 적용).
+
+## 9. 업무 기록 첨부의 기록 단위 권한 (fw-v1.17.0)
+
+[첨부 파일 IDOR 요청서](20-file-idor-framework-request.md)에 대한 조치입니다. DB 재배포가 필요합니다(`USP_FILE_GROUP_ACCESS_GET`, 시드 05). **DB를 먼저(또는 함께) 배포합니다.** 웹만 새 버전이면 묶음 종류를 알 수 없어 모든 첨부가 404가 되고 오류 로그가 남습니다.
+
+### 9-1. 동작
+
+| 묶음 | 판단 |
+| --- | --- |
+| 확정 전 임시 묶음 | 올린 사람만 (그대로) |
+| 게시글 첨부·본문 사진 | 글 보기 규칙 `UFN_POST_VISIBLE` (그대로) |
+| 업무 기록 첨부, 정책 등록함 | 업무 SP가 `VIEW_YN = 'Y'`를 돌려줄 때만. 0행·오류면 거부 |
+| 업무 기록 첨부, 정책 없음 | 설정 `FILE.RECORD_VIEW_STRICT`: `N`(기본)이면 예전처럼 프로그램 권한과 회사 격리까지만, `Y`면 거부 |
+
+거부는 목록·다운로드·사진·ZIP·추가 업로드·삭제 모두 `MSG.NOT_FOUND`입니다(기록이 있는지 드러내지 않음).
+
+### 9-2. 업무 저장소가 할 일
+
+1. 첨부가 있는 업무 프로그램을 찾습니다.
+
+   ```sql
+   SELECT G.PROGRAM_ID, COUNT(*) AS GROUP_CNT
+     FROM FW.TB_FILE_GROUP G
+    WHERE G.CONFIRM_YN = 'Y'
+      AND NOT EXISTS (SELECT 1 FROM FW.TB_POST P WHERE P.FILE_GROUP_ID = G.FILE_GROUP_ID OR P.IMAGE_GROUP_ID = G.FILE_GROUP_ID)
+    GROUP BY G.PROGRAM_ID;
+   ```
+
+2. 프로그램마다 SP를 만듭니다. 조건은 **그 업무의 한 건 조회 SP와 같게** 둡니다(표·열 이름은 예).
+
+   ```sql
+   -- 반출 신청 첨부를 볼 수 있는지. 결과: VIEW_YN 1행
+   CREATE PROCEDURE [GAT].[USP_CARRY_REQ_FILE_ACCESS_GET]
+     @P_FILE_GROUP_ID  BIGINT,
+     @P_MANAGER_YN     CHAR(1)     = 'N',   -- 묶음 프로그램의 UPDATE 권한 여부. 필요할 때만 쓴다
+     @P_USER_ID        VARCHAR(30),
+     @P_LANG_CD        VARCHAR(5),
+     @P_CLIENT_IP      VARCHAR(45) = NULL
+   AS
+   BEGIN
+     SET NOCOUNT ON;
+
+     SELECT IIF(EXISTS (SELECT 1
+                          FROM [GAT].[TB_CARRY_REQ] R
+                          JOIN [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'GAT_CARRY_REQ') S
+                            ON R.[COMPANY_CD] = S.[COMPANY_CD]
+                           AND (S.[DEPT_ID] IS NULL OR R.[DEPT_ID] = S.[DEPT_ID])
+                           AND (S.[USER_ID] IS NULL OR R.[REG_ID] = S.[USER_ID])
+                         WHERE R.[FILE_GROUP_ID] = @P_FILE_GROUP_ID
+                           AND R.[DEL_YN] = 'N'), 'Y', 'N') AS [VIEW_YN];
+   END
+   ```
+
+3. `src/Portal.Web/Program.cs`의 업무 등록 줄에 잇습니다. 프로그램 ID는 `USP_FILE_GROUP_CONFIRM_EXEC`에 넘기는 값입니다.
+
+   ```csharp
+   builder.Services.AddFileGroupAccessSp("GAT_CARRY_REQ", "GAT.USP_CARRY_REQ_FILE_ACCESS_GET"); // using Portal.Infrastructure;
+   ```
+
+   SP 하나로 판단하기 어려우면 `IFileGroupAccessPolicy`를 구현해 `AddScoped`로 등록합니다. 한 프로그램에 정책이 여럿이면 모두 허용해야 합니다.
+4. 업무 표의 `FILE_GROUP_ID`에 색인이 없으면 추가합니다(첨부를 열 때마다 이 열로 찾습니다).
+5. 1번의 프로그램을 모두 등록한 뒤 설정 관리에서 `FILE.RECORD_VIEW_STRICT`를 `Y`로 바꿉니다. 이후 정책을 빠뜨린 새 프로그램은 첨부가 열리지 않으므로 개발 중에 드러납니다. 새로 시작하는 업무 저장소는 처음부터 `Y`로 둡니다.
+6. 통합 테스트: 기록을 볼 수 있는 사용자 `Y`, 볼 수 없는 같은 회사 사용자 `N`, 다른 회사 협력사 `N`, 삭제된 기록 `N`.
+
+정책을 등록하기 전까지는 민감한 첨부를 별도 프로그램으로 나누어 권한으로 막습니다.
+
+### 9-3. 요청서의 나머지 항목에 대한 판단
+
+- **본사 사용자(EMP)의 회사 격리**: 의도한 정책이라 바꾸지 않았습니다. 설계서 6장 "회사 간 공개와 격리"대로 회사 격리는 협력사 사용자에게 적용하고, 본사 사용자는 협력사가 올린 묶음을 다뤄야 하므로 회사로 막지 않습니다. 본사 안에서 볼 수 있는 사람을 좁히는 일은 위 기록 단위 권한이 맡습니다.
+- **번호(IDENTITY) 추측**: 접근 통제가 기록 단위로 되면 번호를 알아도 404만 받으므로 GUID로 바꾸지 않았습니다. 업무 표의 `FILE_GROUP_ID BIGINT`가 모두 깨지는 변경이기도 합니다. 정책이 없는 프로그램에서는 여전히 번호로 접근할 수 있으므로 9-2를 마쳐야 합니다.

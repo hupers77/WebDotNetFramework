@@ -87,6 +87,9 @@ public static class ConfigKeys
     /// <summary>내려줄 때마다 저장된 SHA-256과 비교할지(Y/N). 다르면 내려주지 않는다.</summary>
     public const string FileVerifyHash = "FILE.VERIFY_HASH";
 
+    /// <summary>기록 단위 권한 정책이 없는 프로그램의 업무 기록 첨부를 거부할지(Y/N). N이면 프로그램 권한과 회사 격리까지만 본다.</summary>
+    public const string FileRecordViewStrict = "FILE.RECORD_VIEW_STRICT";
+
     /// <summary>일반 ZIP 안의 항목 이름(차단 확장자·경로 조작)을 볼지(Y/N).</summary>
     public const string FileZipInspect = "FILE.ZIP_INSPECT";
 

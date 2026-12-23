@@ -23,6 +23,7 @@ public sealed class FakePortalConfig : IPortalConfig
         ["FILE.MAX_SIZE_MB"] = "20",
         ["FILE.MAX_COUNT"] = "10",
         ["FILE.VERIFY_HASH"] = "Y",
+        ["FILE.RECORD_VIEW_STRICT"] = "N",
         ["FILE.ZIP_INSPECT"] = "Y",
         ["FILE.ZIP_MAX_ENTRIES"] = "10000",
         ["FILE.ZIP_MAX_UNCOMPRESSED_MB"] = "1024",

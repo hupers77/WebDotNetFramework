@@ -169,6 +169,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `USER.DORMANT_NOTICE_DAYS` | 30 | INT | N | 휴면 전환 사전 안내 (전환 며칠 전, 안내 후 이 기간이 지나야 전환) |
 | `FILE.MAX_SIZE_MB` | 20 | INT | N | 파일 1개 최대 크기 |
 | `FILE.MAX_COUNT` | 10 | INT | N | 첨부 묶음 하나의 최대 파일 수 |
+| `FILE.RECORD_VIEW_STRICT` | N | BOOL | N | 기록 단위 권한 정책이 없는 프로그램의 업무 기록 첨부 거부. N이면 프로그램 권한과 회사 격리까지만 확인. 업무 프로그램 정책을 모두 등록한 뒤 Y 권장 |
 | `FILE.DELETED_KEEP_DAYS` | 30 | INT | N | 삭제한 첨부를 저장소에서 지우기까지 기간(일) |
 | `UI.TAB_MODE` | Y | BOOL | N | 멀티 탭 사용 |
 | `UI.MAX_TABS` | 10 | INT | N | 최대 탭 수 |

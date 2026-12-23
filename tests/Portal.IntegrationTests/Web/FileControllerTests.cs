@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Portal.Core.Keys;
+using Portal.Framework.Web.Authentication;
 using Portal.Infrastructure.Files;
 using static Portal.IntegrationTests.Web.WebTestHttp;
 
@@ -53,9 +57,9 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
         // 기록 단위 권한: GroupId는 남이 만든 공개 묶음, OwnGroupId는 내 묶음, HiddenGroupId는 볼 수 없는 글(비밀글 등)의 묶음
         web.Sp.Returns("FW.USP_FILE_GROUP_ACCESS_GET", p => (long)p["P_FILE_GROUP_ID"]! switch
         {
-            GroupId => new FileGroupAccessDto { FileGroupId = GroupId, OwnerYn = "N", ViewYn = "Y" },
-            OwnGroupId => new FileGroupAccessDto { FileGroupId = OwnGroupId, OwnerYn = "Y", ViewYn = "Y" },
-            HiddenGroupId => new FileGroupAccessDto { FileGroupId = HiddenGroupId, OwnerYn = "N", ViewYn = (string?)p["P_MANAGER_YN"] == "Y" ? "Y" : "N" },
+            GroupId => new FileGroupAccessDto { FileGroupId = GroupId, ProgramId = Program, RuleCd = FileGroupRules.Record, OwnerYn = "N", ViewYn = "Y" },
+            OwnGroupId => new FileGroupAccessDto { FileGroupId = OwnGroupId, ProgramId = Program, RuleCd = FileGroupRules.Record, OwnerYn = "Y", ViewYn = "Y" },
+            HiddenGroupId => new FileGroupAccessDto { FileGroupId = HiddenGroupId, ProgramId = Program, RuleCd = FileGroupRules.Post, OwnerYn = "N", ViewYn = (string?)p["P_MANAGER_YN"] == "Y" ? "Y" : "N" },
             _ => null,
         });
         web.Files.Files[StoredPath] = PdfBytes;
@@ -144,6 +148,45 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
         Assert.Equal("N", (string?)_web.Sp.Calls.First(c => c.SpName == "FW.USP_FILE_GROUP_ACCESS_GET" && (long)c.Parameters["P_FILE_GROUP_ID"]! == HiddenGroupId).Parameters["P_MANAGER_YN"]);
         Assert.Equal(HttpStatusCode.OK, asManager.StatusCode);
         Assert.Equal("image/png", asManager.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 업무기록첨부_등록한정책이_모든조회경로와_삭제를_판단한다(bool allowed)
+    {
+        using var web = _web.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<IFileGroupAccessPolicy>(_ => new RecordPolicy(allowed))));
+        var token = _web.SignIn("file.record." + allowed, [Home, $"{Program}:READ", $"{Program}:UPDATE"]);
+        using var client = web.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = false });
+        var (csrf, cookie) = await GetCsrfAsync(_web.NewClient(token), "/");
+        client.DefaultRequestHeaders.Add("Cookie", $"{SessionCookie.Name}={token}; {cookie}");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf);
+        var (downloads, deletes) = (CallCount("FW.USP_FILE_DOWNLOAD_EXEC"), CallCount("FW.USP_FILE_DEL"));
+
+        HttpResponseMessage[] responses =
+        [
+            await client.SendAsync(Ajax(HttpMethod.Get, $"/File/List?fileGroupId={GroupId}"), Ct),
+            await client.GetAsync($"/File/Download/{FileId}", Ct),
+            await client.GetAsync($"/File/Image/{ImageId}", Ct),
+            await client.GetAsync($"/File/DownloadZip/{GroupId}", Ct),
+            await client.SendAsync(Ajax(HttpMethod.Post, "/File/Delete", new { fileId = FileId }), Ct),
+        ];
+
+        foreach (var response in responses)
+        {
+            var body = await response.Content.ReadAsStringAsync(Ct);
+            Assert.Equal(!allowed, body.Contains(MessageKeys.NotFound, StringComparison.Ordinal));
+        }
+
+        Assert.Equal(allowed, CallCount("FW.USP_FILE_DOWNLOAD_EXEC") > downloads);
+        Assert.Equal(allowed, CallCount("FW.USP_FILE_DEL") > deletes);
+    }
+
+    private sealed class RecordPolicy(bool allowed) : IFileGroupAccessPolicy
+    {
+        public bool CanHandle(string programId) => programId == Program;
+
+        public Task<bool> CanViewAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default) => Task.FromResult(allowed);
     }
 
     [Fact]

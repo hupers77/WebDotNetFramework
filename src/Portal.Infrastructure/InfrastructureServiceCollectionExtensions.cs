@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Portal.Core.Config;
 using Portal.Core.Localization;
+using Portal.Data;
 using Portal.Infrastructure.Caching;
 using Portal.Infrastructure.Config;
 using Portal.Infrastructure.Ldap;
@@ -43,5 +44,19 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<UiProfileOptions>().Bind(configuration.GetSection(UiProfileOptions.SectionName));
         services.AddSingleton(sp => UiProfileLoader.Load(sp.GetRequiredService<IOptions<UiProfileOptions>>().Value, AppContext.BaseDirectory));
         return services;
+    }
+
+    /// <summary>
+    /// 업무 기록 첨부의 기록 단위 권한 SP를 묶음 프로그램에 잇는다 (<see cref="IFileGroupAccessPolicy"/>).
+    /// SP는 <c>@P_FILE_GROUP_ID</c>, <c>@P_MANAGER_YN</c>을 받아 <c>VIEW_YN</c>(Y/N) 한 행을 돌려준다. 0행이거나 오류면 볼 수 없다.
+    /// </summary>
+    /// <param name="services">서비스 모음.</param>
+    /// <param name="programId">묶음 프로그램 (<c>USP_FILE_GROUP_CONFIRM_EXEC</c>에 넘기는 값).</param>
+    /// <param name="spName">업무 SP 이름 (예: <c>GAT.USP_CARRY_REQ_FILE_ACCESS_GET</c>).</param>
+    public static IServiceCollection AddFileGroupAccessSp(this IServiceCollection services, string programId, string spName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(programId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(spName);
+        return services.AddScoped<IFileGroupAccessPolicy>(sp => new SpFileGroupAccessPolicy(sp.GetRequiredService<ISpExecutor>(), programId, spName));
     }
 }

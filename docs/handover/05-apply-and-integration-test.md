@@ -116,6 +116,7 @@ git grep -n -E "CREATE (OR ALTER )?PROCEDURE \[?FW\]?\." -- 'db/Portal.Database'
 | `fw-v1.14.0` | 있음 | `IBoardService.GetPostAsync(postId, boardCd, …)` | 부르는 곳 수정, 개인정보 저장 업무는 파기 작업(5-7), GAT 보안 항목(5-8) | 같은 곳 7-2, 7-3 |
 | `fw-v1.15.0` | 있음 | 세션이 브라우저·IP에 묶임 | 업무 JS는 `fw.ajax`·`fw.upload`만(5-3), 프록시 뒤면 `Portal:ForwardedHeaders` 필수, 세션 SP를 덮어썼으면 다시 합침 | 같은 곳 8장 |
 | `fw-v1.16.0` | 있음 | `USP_FILE_SAVE @P_DETECTED_TYPE_CD` 필수 | 업로드는 `FileService.UploadAsync`만, 업무 확장자는 `FILE_EXT.ATTR1`, **배포 전 `db/ops/precheck-fw-v1.16.0.sql` 0행**, `OpenInline` → `OpenInlineAsync` | 같은 곳 8장 |
+| `fw-v1.17.0` | 있음 | 없음(웹보다 DB 먼저) | 첨부를 쓰는 업무 프로그램마다 기록 단위 권한 SP 작성·`AddFileGroupAccessSp` 등록(5-12), 모두 등록한 뒤 `FILE.RECORD_VIEW_STRICT = Y` | 같은 곳 9장 |
 
 깨지는 변경을 한 번에 찾는 명령(업무 코드에서 결과가 있으면 고침):
 
@@ -143,6 +144,7 @@ git grep -n -E "ErrorMessage\s*=\s*\"" -- 'src/**/*.cs'
 | 5-9 | 비밀값은 `TB_CONFIG` 형식 SECRET + `GetProtected`. 저장소·`appsettings.json`에 비밀값 없음 | `git grep -n -i -E "password=|pwd=|secret\"\s*:" -- ':!tests'` | - [ ] |
 | 5-10 | 업무 경로(`/Gat/...`)가 모두 `TB_PROGRAM_API` 시드에 있고 권한 매트릭스 테스트가 통과 | `PermissionMatrixTests` | - [ ] |
 | 5-11 | 연결 문자열에 `Encrypt=False` 없음(드라이버 기본 `Encrypt=True` 유지). DB 통신 암호화는 이 기본값에 기대고 코드로 강제하지 않음 | 서버 `appsettings.Production.json`, CI 변수 | - [ ] |
+| 5-12 | 업무 기록 첨부의 기록 단위 권한: 첨부를 쓰는 프로그램마다 `AddFileGroupAccessSp`(또는 `IFileGroupAccessPolicy`) 등록, SP 조건은 한 건 조회 SP와 같음 | `git grep -n AddFileGroupAccessSp -- src/Portal.Web/Program.cs`를 [보안 반영](../security/apply-to-business-repos.md) 9-2의 프로그램 조회 결과와 대조 | - [ ] |
 
 ## 6. 로컬 테스트 (개발 PC)
 
@@ -252,13 +254,14 @@ SELECT c.client_net_address, c.encrypt_option, s.program_name
 - [ ] 게시판: 글 쓰기·수정·답글·댓글·첨부, 주소의 게시판 코드를 바꿔 열면 404이고 조회 수 그대로, 협력사 계정은 공개 대상 회사 글만.
 - [ ] 회사 디자인 프로필(쓰는 경우): 로고·파비콘·색·로그인 배치·레포트·메일 서식.
 
-### 8-4. 첨부 (fw-v1.2.0, 1.16.0)
+### 8-4. 첨부 (fw-v1.2.0, 1.16.0, 1.17.0)
 
 - [ ] 업무 화면과 게시판에서 허용 확장자(pdf, xlsx, hwp, 사진 등) 올리기·받기·지우기.
 - [ ] `exe`를 `pdf`로 이름만 바꿔 올리면 거부(`MSG.FILE_CONTENT_MISMATCH`), 매크로 문서(docm)를 docx로 바꾸면 거부, HTML·스크립트가 든 txt 거부.
 - [ ] 비밀번호를 건 xlsx·docx는 허용 형식에 `OOXML_ENC`가 있을 때만 올라간다(업무 정책과 맞는지).
 - [ ] 업무에서 추가한 확장자의 `FILE_EXT.ATTR1`이 채워져 있고 실제 파일이 올라간다.
 - [ ] 남의 비밀글·남의 확정 전 묶음 파일 번호로 `/File/Download?fileId=…` → 404. 읽기만 있는 사용자가 남의 첨부 삭제 → 403.
+- [ ] 업무 기록을 볼 수 없는 같은 회사 사용자(프로그램 읽기 권한은 있음)가 그 기록의 첨부 번호로 목록·다운로드·사진·ZIP → 404, 볼 수 있는 사용자는 정상(fw-v1.17.0, 5-12).
 - [ ] 업무 저장 API에 남의 `FILE_GROUP_ID`를 넣어 보내면 `MSG.NOT_FOUND`(5-1).
 - [ ] 저장소의 파일 하나를 바꿔 두고 받으면 `MSG.FILE_INTEGRITY`와 오류 로그(첨부 무결성 오류). 확인 뒤 원래 파일로 되돌린다.
 - [ ] 이전 버전에서 올린 첨부도 그대로 받아진다.
