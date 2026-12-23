@@ -154,15 +154,16 @@ Oct 21, 2026 · @사랑나무아빠
 | `AUTH.AD_MFA` | Y | BOOL | N | AD(외부 검증기)로 로그인한 사용자의 2단계 인증 (관리자 역할은 `AUTH.ADMIN_MFA`가 따로 적용) |
 | `AUTH.PARTNER_EMAIL_OTP` | Y | BOOL | N | 협력사 2단계 인증에 이메일 인증번호 허용 |
 | `AUTH.ADMIN_EMAIL_OTP` | N | BOOL | N | 관리자 역할 2단계 인증에 이메일 인증번호 허용 |
+| `AUTH.MFA_ENROLL_EMAIL` | Y | BOOL | N | 인증 앱 첫 등록 전에 이메일 인증번호로 본인 확인 (이메일이 있는 계정, `MAIL.ENABLED`가 Y일 때만) |
 | `AUTH.LOGIN_RATE_PER_MIN` | 10 | INT | N | IP당 분당 로그인 시도 한도 |
 | `PWD.MIN_LEN_3TYPES` | 8 | INT | N | 3종류 조합 최소 길이 |
 | `PWD.MIN_LEN_2TYPES` | 10 | INT | N | 2종류 조합 최소 길이 |
 | `PWD.HISTORY_COUNT` | 3 | INT | N | 재사용 금지 이력 수 |
 | `PWD.EXPIRE_DAYS` | 90 | INT | N | 변경 주기 |
 | `PWD.EXPIRE_NOTICE_DAYS` | 7 | INT | N | 비밀번호 만료 사전 안내 (만료 며칠 전, 0이면 안내 안 함) |
-| `PWD.LOCK_COUNT` | 5 | INT | N | 실패 잠금 횟수 |
+| `PWD.LOCK_COUNT` | 5 | INT | N | 실패 잠금 횟수 (1~10) |
 | `PWD.LOCK_MINUTES` | 30 | INT | N | 자동 해제 시간 (0 = 관리자 해제만) |
-| `SESSION.IDLE_MINUTES` | 30 | INT | N | 비활동 만료 |
+| `SESSION.IDLE_MINUTES` | 30 | INT | N | 비활동 만료 (1~240분) |
 | `SESSION.MAX_HOURS` | 12 | INT | N | 로그인 후 최대 사용 시간 (0 = 제한 없음) |
 | `SESSION.CONCURRENT_POLICY` | KICK\_OLD | STRING | N | KICK\_OLD / DENY\_NEW / ALLOW |
 | `SESSION.KEEP_DAYS` | 30 | INT | N | 끝난 세션 행 보관 기간(일). 로그인 기록은 따로 10년 보관 |
@@ -170,6 +171,8 @@ Oct 21, 2026 · @사랑나무아빠
 | `USER.DORMANT_NOTICE_DAYS` | 30 | INT | N | 휴면 전환 사전 안내 (전환 며칠 전, 안내 후 이 기간이 지나야 전환) |
 | `FILE.MAX_SIZE_MB` | 20 | INT | N | 파일 1개 최대 크기 |
 | `FILE.MAX_COUNT` | 10 | INT | N | 첨부 묶음 하나의 최대 파일 수 |
+| `FILE.TEMP_MAX_COUNT` | 200 | INT | N | 사용자 한 명이 하루 동안 둘 수 있는 저장 전·삭제한 첨부 수 (0 = 제한 없음) |
+| `FILE.TEMP_MAX_MB` | 1000 | INT | N | 사용자 한 명이 하루 동안 둘 수 있는 저장 전·삭제한 첨부 크기 합 (0 = 제한 없음) |
 | `FILE.RECORD_VIEW_STRICT` | N | BOOL | N | 기록 단위 권한 정책이 없는 프로그램의 업무 기록 첨부 거부. N이면 프로그램 권한과 회사 격리까지만 확인. 업무 프로그램 정책을 모두 등록한 뒤 Y 권장 |
 | `FILE.DELETED_KEEP_DAYS` | 30 | INT | N | 삭제한 첨부를 저장소에서 지우기까지 기간(일) |
 | `UI.TAB_MODE` | Y | BOOL | N | 멀티 탭 사용 |

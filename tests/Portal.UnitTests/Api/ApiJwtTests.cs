@@ -16,12 +16,13 @@ public sealed class ApiJwtTests
     public void 만든토큰은_검증되고_클라이언트와허용코드가나온다()
     {
         var jwt = NewJwt();
-        var token = jwt.Create("erp-sync", ["PING", "ORDER_GET"], TimeSpan.FromMinutes(30), out var expires);
+        var token = jwt.Create("erp-sync", ["PING", "ORDER_GET"], TimeSpan.FromMinutes(30), out var expires, "v1");
 
         var caller = jwt.Validate(token);
 
         Assert.NotNull(caller);
         Assert.Equal("erp-sync", caller.ClientId);
+        Assert.Equal("v1", caller.SecretVersion);
         Assert.Equal(["ORDER_GET", "PING"], caller.ApiCodes.Order().ToArray());
         Assert.Equal(_time.GetUtcNow().AddMinutes(30), expires);
     }

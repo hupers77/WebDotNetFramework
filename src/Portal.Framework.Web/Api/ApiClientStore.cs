@@ -21,7 +21,12 @@ public sealed record ApiClient(
     IpAllowList AllowIps,
     bool IpListInvalid,
     int? RatePerMin,
-    bool Active);
+    bool Active)
+{
+    /// <summary>비밀값 버전: 저장된 해시를 다시 해시한 앞 16자. 토큰에 담아도 비밀값이나 저장된 해시를 알 수 없다. 미발급이면 null.</summary>
+    public string? SecretVersion { get; } =
+        SecretHash is null ? null : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData([.. SecretHash, .. SecretSalt ?? []]))[..16];
+}
 
 /// <summary>API 클라이언트 조회.</summary>
 public interface IApiClientStore
@@ -35,7 +40,7 @@ public sealed class ApiClientStore(ISpExecutor sp, IMemoryCache cache) : IApiCli
 {
     internal const string GetSp = "FW.USP_API_CLIENT_GET";
 
-    /// <summary>설정 변경(사용 중지, 허용 API 변경)이 호출에 반영되기까지의 최대 시간.</summary>
+    /// <summary>설정 변경(사용 중지, 허용 API 변경, 비밀값 재발급)이 호출에 반영되기까지의 최대 시간.</summary>
     internal const int CacheSeconds = 30;
 
     /// <inheritdoc />

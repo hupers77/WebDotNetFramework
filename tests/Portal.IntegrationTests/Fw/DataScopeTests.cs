@@ -92,13 +92,35 @@ public sealed class DataScopeTests(DbFixture fixture)
         await db.ExecAsync("INSERT INTO FW.TB_DEPT_ROLE (DEPT_ID, ROLE_ID, INHERIT_YN) VALUES ('D1', 'EMP_USER', 'Y'), ('D1', 'SECURITY_AUDITOR', 'N')");
         await db.ExecAsync("INSERT INTO FW.TB_AD_GROUP_ROLE (AD_GROUP_SID, ROLE_ID) VALUES ('S-1-5-IT', 'PORTAL_ADMIN')");
         await db.ExecAsync("INSERT INTO FW.TB_USER_AD_GROUP (USER_ID, AD_GROUP_SID) VALUES ('emp.x', 'S-1-5-IT')");
-        await db.ExecAsync("INSERT INTO FW.TB_ROLE_DELEGATE (FROM_USER_ID, TO_USER_ID, ROLE_ID, START_DT, END_DT) VALUES ('it.admin', 'emp.x', 'PARTNER_ADMIN', DATEADD(DAY, -1, GETDATE()), DATEADD(DAY, 1, GETDATE()))");
+        await db.SeedUserAsync("emp.from", "HQ", "EMP", roles: ["PARTNER_ADMIN"]);
+        await db.ExecAsync("INSERT INTO FW.TB_ROLE_DELEGATE (FROM_USER_ID, TO_USER_ID, ROLE_ID, START_DT, END_DT) VALUES ('emp.from', 'emp.x', 'PARTNER_ADMIN', DATEADD(DAY, -1, GETDATE()), DATEADD(DAY, 1, GETDATE()))");
         await db.ExecAsync("INSERT INTO FW.TB_USER_ROLE (USER_ID, ROLE_ID, START_DT, END_DT) VALUES ('emp.x', 'API_CLIENT', '2000-01-01', '2000-12-31')");
 
         var roles = await db.ColumnAsync<string>("SELECT ROLE_ID FROM FW.UFN_USER_ROLES('emp.x') ORDER BY ROLE_ID");
 
         // 상속 안 되는 상위 부서 역할(SECURITY_AUDITOR)과 기간 지난 역할(API_CLIENT)은 빠진다
         Assert.Equal(["EMP_USER", "PARTNER_ADMIN", "PORTAL_ADMIN"], roles);
+    }
+
+    /// <summary>위임은 준 사람이 지금도 그 역할을 직접 가지고 사용 중일 때만 살아 있다 (V-09).</summary>
+    [Theory]
+    [InlineData("UPDATE FW.TB_USER SET USER_STAT_CD = 'RETIRED' WHERE USER_ID = 'emp.from'")]
+    [InlineData("UPDATE FW.TB_USER SET ACCOUNT_END_DT = '2020-01-01' WHERE USER_ID = 'emp.from'")]
+    [InlineData("DELETE FROM FW.TB_USER_ROLE WHERE USER_ID = 'emp.from'")]
+    public async Task 위임한사람이_역할을잃거나_퇴직하면_위임도끝난다(string change)
+    {
+        await using var db = await fixture.BeginAsync();
+        await db.SeedUserAsync("emp.from", "HQ", "EMP", roles: ["PARTNER_ADMIN"]);
+        await db.SeedUserAsync("emp.to", "HQ", "EMP");
+        await db.SeedUserAsync("emp.third", "HQ", "EMP");
+        await db.ExecAsync("INSERT INTO FW.TB_ROLE_DELEGATE (FROM_USER_ID, TO_USER_ID, ROLE_ID, START_DT, END_DT) VALUES ('emp.from', 'emp.to', 'PARTNER_ADMIN', DATEADD(DAY, -1, GETDATE()), DATEADD(DAY, 1, GETDATE())), ('emp.to', 'emp.third', 'PARTNER_ADMIN', DATEADD(DAY, -1, GETDATE()), DATEADD(DAY, 1, GETDATE()))");
+        const string roles = "SELECT ROLE_ID FROM FW.UFN_USER_ROLES(@U)";
+        Assert.Equal(["PARTNER_ADMIN"], await db.ColumnAsync<string>(roles, ("@U", "emp.to")));
+        Assert.Empty(await db.ColumnAsync<string>(roles, ("@U", "emp.third"))); // 위임받은 역할은 다시 위임되지 않는다
+
+        await db.ExecAsync(change);
+
+        Assert.Empty(await db.ColumnAsync<string>(roles, ("@U", "emp.to")));
     }
 
     [Fact]

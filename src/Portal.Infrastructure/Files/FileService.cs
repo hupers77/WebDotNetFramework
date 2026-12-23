@@ -110,7 +110,7 @@ public sealed partial class FileService(
     {
         var access = await sp.QuerySingleAsync<FileGroupAccessDto>(
             "FW.USP_FILE_GROUP_ACCESS_GET", new { P_FILE_GROUP_ID = fileGroupId, P_MANAGER_YN = manager ? "Y" : "N" }, cancellationToken);
-        if (access is { ViewYn: "Y" } && !await CanViewRecordAsync(access, manager, cancellationToken))
+        if (access is { ViewYn: "Y" } && !await CheckRecordAsync(access, manager, (p, r, ct) => p.CanViewAsync(r, ct), cancellationToken))
         {
             access.ViewYn = "N";
         }
@@ -118,8 +118,24 @@ public sealed partial class FileService(
         return access;
     }
 
+    /// <summary>
+    /// <see cref="GetAccessAsync"/>에 더해 기록이 첨부 추가·삭제를 허용하는 상태인지(<see cref="FileGroupAccessDto.EditYn"/>)까지 묻는다.
+    /// 업로드·삭제 전에 부른다.
+    /// </summary>
+    public async Task<FileGroupAccessDto?> GetEditAccessAsync(long fileGroupId, bool manager, CancellationToken cancellationToken = default)
+    {
+        var access = await GetAccessAsync(fileGroupId, manager, cancellationToken);
+        if (access is { ViewYn: "Y" })
+        {
+            access.EditYn = await CheckRecordAsync(access, manager, (p, r, ct) => p.CanEditAsync(r, ct), cancellationToken) ? "Y" : "N";
+        }
+
+        return access;
+    }
+
     /// <summary>묶음 종류별 기록 규칙. 게시글·임시 묶음은 SP가 이미 판단했고, 종류를 모르면(이전 SP 등) 거부한다.</summary>
-    private async Task<bool> CanViewRecordAsync(FileGroupAccessDto access, bool manager, CancellationToken cancellationToken)
+    private async Task<bool> CheckRecordAsync(
+        FileGroupAccessDto access, bool manager, Func<IFileGroupAccessPolicy, FileGroupAccessRequest, CancellationToken, Task<bool>> check, CancellationToken cancellationToken)
     {
         if (access.RuleCd is FileGroupRules.Temp or FileGroupRules.Post)
         {
@@ -143,7 +159,7 @@ public sealed partial class FileService(
         {
             foreach (var policy in policies)
             {
-                if (!await policy.CanViewAsync(request, cancellationToken))
+                if (!await check(policy, request, cancellationToken))
                 {
                     return false;
                 }

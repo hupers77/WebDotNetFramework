@@ -13,6 +13,7 @@ namespace Portal.IntegrationTests.Web;
 public sealed class MfaEmailScreenTests : IClassFixture<PortalWebFactory>
 {
     private const string Password = "Correct#Pass1";
+    private static readonly DateTime ChangedAt = DateTime.UtcNow; // 대기표 표시에 들어가므로 조회할 때마다 같아야 한다
     private static readonly PasswordHash Hash = new Pbkdf2PasswordHasher().Hash(Password);
     private readonly PortalWebFactory _web;
 
@@ -69,6 +70,39 @@ public sealed class MfaEmailScreenTests : IClassFixture<PortalWebFactory>
         Assert.Equal("/test-screen/page", right.Headers.Location!.OriginalString);
         Assert.NotNull(SetCookie(right, SessionCookie.Name));
     }
+
+    [Fact]
+    public async Task 첫등록은_이메일확인뒤에만_등록키를_보여준다()
+    {
+        _web.Config.Set("MAIL.ENABLED", "Y");
+        try
+        {
+            var ticketCookie = CookiePair(await PostLoginAsync("ptn.mail"));
+            var secret = Ticket(ticketCookie)!.PendingSecret!;
+
+            var before = await (await _web.NewClient(otherCookie: ticketCookie).GetAsync("/Account/Mfa", Ct)).Content.ReadAsStringAsync(Ct);
+            var skipped = await PostAsync("/Account/Mfa", ticketCookie, [new("Code", Totp.Code(secret, Totp.StepOf(DateTimeOffset.UtcNow)))]);
+            await PostAsync("/Account/MfaEmail", ticketCookie, []);
+            var verified = await PostAsync("/Account/Mfa", ticketCookie, [new("Code", _web.Mailer.LastCode), new("Email", "true"), new("Enroll", "true")]);
+            var after = await verified.Content.ReadAsStringAsync(Ct);
+            var enrolled = await PostAsync("/Account/Mfa", CookiePair(verified), [new("Code", Totp.Code(secret, Totp.StepOf(DateTimeOffset.UtcNow)))]);
+
+            Assert.Contains("MFA.ENROLL_EMAIL_GUIDE", before, StringComparison.Ordinal);
+            Assert.DoesNotContain("<svg", before, StringComparison.Ordinal);
+            Assert.DoesNotContain("otpauth", before, StringComparison.Ordinal);
+            Assert.Null(SetCookie(skipped, SessionCookie.Name));
+            Assert.Null(SetCookie(verified, SessionCookie.Name)); // 확인만으로는 로그인되지 않는다
+            Assert.Contains("<svg", after, StringComparison.Ordinal);
+            Assert.NotNull(SetCookie(enrolled, SessionCookie.Name));
+        }
+        finally
+        {
+            _web.Config.Set("MAIL.ENABLED", "N");
+        }
+    }
+
+    private MfaTicket? Ticket(string cookiePair) =>
+        _web.Services.GetRequiredService<MfaTicketProtector>().Unprotect(cookiePair.Split('=', 2)[1]);
 
     [Fact]
     public async Task 이메일없는계정이_보내기를눌러도_메일은가지않는다()
@@ -136,7 +170,7 @@ public sealed class MfaEmailScreenTests : IClassFixture<PortalWebFactory>
         LangCd = "ko",
         PwdHash = Hash.Hash,
         PwdSalt = Hash.Salt,
-        PwdChgDt = DateTime.UtcNow,
+        PwdChgDt = ChangedAt,
         PwdChgReqYn = "N",
         AccountStat = "OK",
         HasEmail = hasEmail,

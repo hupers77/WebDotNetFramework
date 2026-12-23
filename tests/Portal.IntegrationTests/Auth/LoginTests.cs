@@ -63,7 +63,7 @@ public sealed class LoginTests(DbFixture fixture)
         }
 
         Assert.Equal("Y", await db.ScalarAsync<string>("SELECT LOCK_YN FROM FW.TB_USER WHERE USER_ID = 'it.hong'"));
-        Assert.Equal(AuthMessageKeys.Locked, (await auth.LoginAsync(Req("it.hong"))).MessageKey);
+        Assert.Equal(MessageKeys.LoginFailed, (await auth.LoginAsync(Req("it.hong"))).MessageKey);
         Assert.Equal(LoginResultCodes.FailLocked, await LastLoginResultAsync(db, "it.hong"));
 
         // PWD.LOCK_MINUTES(30분)이 지나면 자동 해제

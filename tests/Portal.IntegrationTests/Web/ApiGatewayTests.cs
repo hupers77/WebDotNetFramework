@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Portal.Core.Keys;
 using Portal.Framework.Web.Api;
 using Portal.Security.Passwords;
@@ -165,6 +166,25 @@ public sealed class ApiGatewayTests : IClassFixture<PortalWebFactory>
 
         var garbage = await client.SendAsync(Get("/api/v1/ping", "a.b.c"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, garbage.StatusCode);
+    }
+
+    [Fact]
+    public async Task 비밀값을_재발급하면_먼저나간_토큰은_거절된다()
+    {
+        var id = AddClient("tok-reissue");
+        using var client = _web.NewClient();
+        var token = await GetTokenAsync(client, id);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Get("/api/v1/ping", token), TestContext.Current.CancellationToken)).StatusCode);
+
+        // 같은 키로 서명했지만 비밀값 버전이 다르거나 없는 토큰
+        var jwt = _web.Services.GetRequiredService<ApiJwt>();
+        foreach (var version in new[] { "0123456789abcdef", null })
+        {
+            var old = jwt.Create(id, ["PING"], TimeSpan.FromMinutes(5), out _, version);
+            var response = await client.SendAsync(Get("/api/v1/ping", old), TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal("invalid_token", (await JsonAsync(response)).GetProperty("error").GetProperty("code").GetString());
+        }
     }
 
     [Fact]

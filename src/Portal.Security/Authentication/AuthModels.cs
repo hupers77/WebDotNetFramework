@@ -16,6 +16,8 @@ public sealed record LoginRequest(string UserId, string Password, string? UserAg
 /// <param name="ExpireDt">세션 만료 시각 (UTC).</param>
 /// <param name="MfaRequired">비밀번호는 맞았고 2단계 인증 코드가 필요하다 (세션은 아직 없다).</param>
 /// <param name="MfaEnrolled">인증 앱을 이미 등록했는지. false면 등록부터 한다.</param>
+/// <param name="MfaStamp">대기표에 담을 표시 (<see cref="Mfa.MfaTicket.Stamp"/>).</param>
+/// <param name="EnrollConfirmed">이메일 본인 확인이 끝나 인증 앱 등록 화면으로 넘어갈 차례다 (세션은 아직 없다).</param>
 public sealed record LoginResult(
     bool Succeeded,
     string? MessageKey,
@@ -24,7 +26,9 @@ public sealed record LoginResult(
     bool PasswordChangeRequired = false,
     DateTime? ExpireDt = null,
     bool MfaRequired = false,
-    bool MfaEnrolled = false)
+    bool MfaEnrolled = false,
+    string? MfaStamp = null,
+    bool EnrollConfirmed = false)
 {
     internal static LoginResult Fail(string messageKey) => new(false, messageKey);
 }
@@ -34,7 +38,13 @@ public sealed record LoginResult(
 /// <param name="Code">인증 앱 또는 이메일로 받은 6자리 코드.</param>
 /// <param name="UserAgent">브라우저 정보.</param>
 /// <param name="Email">true면 이메일 인증번호로 확인한다 (인증 앱 코드가 아니라).</param>
-public sealed record MfaVerifyRequest(Mfa.MfaTicket Ticket, string? Code, string? UserAgent, bool Email = false);
+/// <param name="Enroll">true면 이메일 인증번호를 확인한 뒤 로그인하지 않고 인증 앱 등록으로 이어 간다.</param>
+public sealed record MfaVerifyRequest(Mfa.MfaTicket Ticket, string? Code, string? UserAgent, bool Email = false, bool Enroll = false);
+
+/// <summary>이메일 인증번호로 할 수 있는 일 (<see cref="AuthService.GetMfaEmailOptionsAsync"/>).</summary>
+/// <param name="CanLogin">이메일 인증번호로 로그인할 수 있다.</param>
+/// <param name="EnrollCheck">인증 앱을 등록하기 전에 이메일로 본인을 확인해야 한다.</param>
+public sealed record MfaEmailOptions(bool CanLogin, bool EnrollCheck);
 
 /// <summary>이메일 인증번호 발송 결과.</summary>
 /// <param name="Sent">보냈는지.</param>
@@ -133,6 +143,8 @@ internal sealed class AuthUser
     public string AdminYn { get; set; } = "N";
 
     public string HasEmail { get; set; } = "N";
+
+    public DateTime? LastLoginDt { get; set; }
 }
 
 /// <summary><c>USP_AUTH_OTP_ISSUE_EXEC</c> 결과.</summary>

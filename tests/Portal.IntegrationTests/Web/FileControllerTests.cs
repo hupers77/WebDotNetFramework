@@ -182,8 +182,29 @@ public sealed class FileControllerTests : IClassFixture<PortalWebFactory>
         Assert.Equal(allowed, CallCount("FW.USP_FILE_DEL") > deletes);
     }
 
-    private sealed class RecordPolicy(bool allowed) : IFileGroupAccessPolicy
+    [Fact]
+    public async Task 수정할수없는기록은_보이지만_삭제는거부한다()
     {
+        using var web = _web.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<IFileGroupAccessPolicy>(_ => new RecordPolicy(true, editable: false))));
+        var token = _web.SignIn("file.record.locked", [Home, $"{Program}:READ", $"{Program}:UPDATE"]);
+        using var client = web.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = false });
+        var (csrf, cookie) = await GetCsrfAsync(_web.NewClient(token), "/");
+        client.DefaultRequestHeaders.Add("Cookie", $"{SessionCookie.Name}={token}; {cookie}");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf);
+        var deletes = CallCount("FW.USP_FILE_DEL");
+
+        var download = await client.GetAsync($"/File/Download/{FileId}", Ct);
+        var delete = await client.SendAsync(Ajax(HttpMethod.Post, "/File/Delete", new { fileId = FileId }), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Contains(FileMessageKeys.RecordLocked, await delete.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(deletes, CallCount("FW.USP_FILE_DEL"));
+    }
+
+    private sealed class RecordPolicy(bool allowed, bool editable = true) : IFileGroupAccessPolicy
+    {
+        public Task<bool> CanEditAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default) => Task.FromResult(editable);
+
         public bool CanHandle(string programId) => programId == Program;
 
         public Task<bool> CanViewAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default) => Task.FromResult(allowed);

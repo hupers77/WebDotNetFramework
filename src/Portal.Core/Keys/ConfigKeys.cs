@@ -30,6 +30,9 @@ public static class ConfigKeys
     /// <summary>관리자 역할이 2단계 인증을 이메일 인증번호로도 할 수 있게 한다.</summary>
     public const string AuthAdminEmailOtp = "AUTH.ADMIN_EMAIL_OTP";
 
+    /// <summary>인증 앱을 처음 등록할 때 이메일 인증번호로 본인을 먼저 확인할지 (이메일이 있고 <see cref="MailEnabled"/>가 Y일 때만).</summary>
+    public const string AuthMfaEnrollEmail = "AUTH.MFA_ENROLL_EMAIL";
+
     /// <summary>IP당 분당 로그인 시도 한도.</summary>
     public const string AuthLoginRatePerMin = "AUTH.LOGIN_RATE_PER_MIN";
 
@@ -86,6 +89,12 @@ public static class ConfigKeys
 
     /// <summary>첨부 묶음 하나의 최대 파일 수.</summary>
     public const string FileMaxCount = "FILE.MAX_COUNT";
+
+    /// <summary>사용자 한 명이 하루 동안 둘 수 있는 저장 전·삭제한 첨부 수 (0 = 제한 없음, <c>USP_FILE_SAVE</c>가 확인).</summary>
+    public const string FileTempMaxCount = "FILE.TEMP_MAX_COUNT";
+
+    /// <summary>사용자 한 명이 하루 동안 둘 수 있는 저장 전·삭제한 첨부 크기 합(MB, 0 = 제한 없음).</summary>
+    public const string FileTempMaxMb = "FILE.TEMP_MAX_MB";
 
     /// <summary>내려줄 때마다 저장된 SHA-256과 비교할지(Y/N). 다르면 내려주지 않는다.</summary>
     public const string FileVerifyHash = "FILE.VERIFY_HASH";

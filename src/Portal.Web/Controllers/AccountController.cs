@@ -36,7 +36,8 @@ public sealed class AccountController(
     // 주소창으로 넘어온 reason은 이 키만 보여 준다 (임의 문구 주입 방지)
     private static readonly string[] ReasonKeys =
         [AuthMessageKeys.SessionExpired, AuthMessageKeys.SessionKicked, AuthMessageKeys.Expired, MessageKeys.LoginRequired, AuthMessageKeys.MfaExpired,
-         AuthMessageKeys.SessionPasswordChanged, AuthMessageKeys.SessionMfaRequired, AuthMessageKeys.Maintenance];
+         AuthMessageKeys.SessionPasswordChanged, AuthMessageKeys.SessionMfaRequired, AuthMessageKeys.Maintenance,
+         AuthMessageKeys.SessionHijack];
 
     /// <summary>2단계 인증 대기표 쿠키. 코드 입력 화면에만 쓰므로 SameSite=Strict.</summary>
     internal const string MfaCookie = "__Host-portal-mfa";
@@ -101,11 +102,11 @@ public sealed class AccountController(
         if (result is { MfaRequired: true, UserId: { } userId })
         {
             // 처음 등록하는 계정은 새 비밀키를 대기표에만 담는다 (코드를 확인해야 DB에 저장)
-            WriteTicket(new MfaTicket(userId, result.MfaEnrolled ? null : Totp.NewSecret()));
+            WriteTicket(new MfaTicket(userId, result.MfaEnrolled ? null : Totp.NewSecret(), result.MfaStamp));
             return RedirectToAction(nameof(Mfa), new { returnUrl = SafeReturnUrl(form.ReturnUrl) });
         }
 
-        return SignedIn(result, form.UserId, form.ReturnUrl, partnerPage);
+        return await SignedInAsync(result, form.UserId, form.ReturnUrl, partnerPage);
     }
 
     /// <summary>2단계 인증 화면. 처음이면 인증 앱 등록 안내(QR·등록 키)를 함께 보여 준다.</summary>
@@ -131,7 +132,7 @@ public sealed class AccountController(
             return View(nameof(Login), new LoginViewModel(null, form.ReturnUrl, AuthMessageKeys.MfaExpired));
         }
 
-        var sent = await auth.SendMfaEmailAsync(ticket, HttpContext.RequestAborted);
+        var sent = await auth.SendMfaEmailAsync(ticket, Request.Headers[HeaderNames.UserAgent].ToString(), HttpContext.RequestAborted);
         if (!sent.Sent && sent.MessageKey == AuthMessageKeys.MfaExpired)
         {
             Response.Cookies.Delete(MfaCookie, TicketCookieOptions());
@@ -156,15 +157,23 @@ public sealed class AccountController(
         }
 
         var result = await auth.VerifyMfaAsync(
-            new MfaVerifyRequest(ticket, form.Code, Request.Headers[HeaderNames.UserAgent].ToString(), form.Email),
+            new MfaVerifyRequest(ticket, form.Code, Request.Headers[HeaderNames.UserAgent].ToString(), form.Email, form.Enroll),
             HttpContext.RequestAborted);
+        if (result.EnrollConfirmed)
+        {
+            // 본인 확인을 마쳤다: 같은 등록 키로 인증 앱 등록 안내를 보여 준다
+            var verified = ticket with { EmailVerified = true };
+            WriteTicket(verified);
+            return View(nameof(Mfa), await MfaModelAsync(verified, form.ReturnUrl, null));
+        }
+
         if (!result.Succeeded && result.MessageKey is AuthMessageKeys.MfaInvalid or AuthMessageKeys.OtpInvalid)
         {
             return View(nameof(Mfa), await MfaModelAsync(ticket, form.ReturnUrl, result.MessageKey, emailMode: form.Email));
         }
 
         Response.Cookies.Delete(MfaCookie, TicketCookieOptions());
-        return SignedIn(result, ticket.UserId, form.ReturnUrl);
+        return await SignedInAsync(result, ticket.UserId, form.ReturnUrl);
     }
 
     /// <summary>로그아웃. 세션이 이미 끝났어도 쿠키를 지우고 로그인 화면으로 보낸다.</summary>
@@ -224,11 +233,17 @@ public sealed class AccountController(
     }
 
     // 로그인 결과: 성공이면 세션 쿠키를 쓰고 이동, 실패면 로그인 화면에 메시지
-    private IActionResult SignedIn(LoginResult result, string? userId, string? returnUrl, bool partnerPage = false)
+    private async Task<IActionResult> SignedInAsync(LoginResult result, string? userId, string? returnUrl, bool partnerPage = false)
     {
         if (!result.Succeeded || result.SessionToken is null)
         {
             return View(nameof(Login), new LoginViewModel(userId, returnUrl, result.MessageKey ?? MessageKeys.LoginFailed, partnerPage));
+        }
+
+        // 로그인된 브라우저에서 다시 로그인했으면 앞 세션을 서버에서도 끝낸다 (쿠키를 덮어쓰면 끝낼 방법이 없어진다)
+        if (SessionCookie.Read(Request) is { } previous)
+        {
+            await auth.LogoutAsync(previous, Request.Headers[HeaderNames.UserAgent].ToString(), HttpContext.RequestAborted);
         }
 
         SessionCookie.Write(Response, result.SessionToken);
@@ -239,8 +254,15 @@ public sealed class AccountController(
 
     private async Task<MfaViewModel> MfaModelAsync(MfaTicket ticket, string? returnUrl, string? messageKey, bool emailMode = false, string? notice = null)
     {
-        var emailAllowed = await auth.CanUseEmailOtpAsync(ticket.UserId, HttpContext.RequestAborted);
+        var email = await auth.GetMfaEmailOptionsAsync(ticket, HttpContext.RequestAborted);
+        var emailAllowed = email.CanLogin || email.EnrollCheck;
         emailMode &= emailAllowed;
+        if (email.EnrollCheck && !emailMode)
+        {
+            // 이메일로 본인을 확인하기 전에는 등록 키를 화면에 내보내지 않는다
+            return new MfaViewModel(SafeReturnUrl(returnUrl), messageKey, null, emailAllowed, false, notice, email.CanLogin, EnrollCheck: true);
+        }
+
         MfaEnrollInfo? enroll = null;
         if (ticket.PendingSecret is { } secret && !emailMode)
         {
@@ -250,7 +272,7 @@ public sealed class AccountController(
             enroll = new MfaEnrollInfo(key, uri, QrSvg.Render(uri, localizer["MFA.QR_LABEL"]));
         }
 
-        return new MfaViewModel(SafeReturnUrl(returnUrl), messageKey, enroll, emailAllowed, emailMode, notice);
+        return new MfaViewModel(SafeReturnUrl(returnUrl), messageKey, enroll, emailAllowed, emailMode, notice, email.CanLogin, email.EnrollCheck);
     }
 
     private void WriteTicket(MfaTicket ticket)

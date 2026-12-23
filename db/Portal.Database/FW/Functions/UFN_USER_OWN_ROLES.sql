@@ -1,0 +1,39 @@
+-- 사용자가 직접 가진 역할: 직접 부여 ∪ 부서 역할(상위 부서의 INHERIT_YN='Y' 역할 상속) ∪ AD 그룹 역할. 위임받은 역할은 넣지 않는다.
+-- UFN_USER_ROLES가 본인 역할과, 위임한 사람이 지금도 그 역할을 가졌는지 확인할 때 쓴다(위임받은 역할을 다시 위임하는 것도 막힌다, fw-v1.19.0).
+-- 계정·역할의 사용 여부는 부르는 쪽이 확인한다. 날짜 비교는 업무 기준일(서버 로컬 날짜)로 한다.
+CREATE FUNCTION [FW].[UFN_USER_OWN_ROLES] (@P_USER_ID VARCHAR(30))
+RETURNS TABLE
+AS
+RETURN
+  WITH [DEPT_PATH] AS (
+    SELECT D.[DEPT_ID], D.[PARENT_DEPT_ID], 0 AS [DEPTH]
+      FROM [FW].[TB_USER] U
+      JOIN [FW].[TB_DEPT] D ON D.[DEPT_ID] = U.[DEPT_ID]
+     WHERE U.[USER_ID] = @P_USER_ID
+    UNION ALL
+    SELECT P.[DEPT_ID], P.[PARENT_DEPT_ID], C.[DEPTH] + 1
+      FROM [DEPT_PATH] C
+      JOIN [FW].[TB_DEPT] P ON P.[DEPT_ID] = C.[PARENT_DEPT_ID]
+     WHERE C.[DEPTH] < 20
+  ),
+  [ROLES] AS (
+    SELECT UR.[ROLE_ID]
+      FROM [FW].[TB_USER_ROLE] UR
+     WHERE UR.[USER_ID] = @P_USER_ID
+       AND CAST(GETDATE() AS DATE) BETWEEN UR.[START_DT] AND UR.[END_DT]
+    UNION
+    SELECT DR.[ROLE_ID]
+      FROM [DEPT_PATH] DP
+      JOIN [FW].[TB_DEPT] D ON D.[DEPT_ID] = DP.[DEPT_ID]
+      JOIN [FW].[TB_DEPT_ROLE] DR ON DR.[DEPT_ID] = DP.[DEPT_ID]
+     WHERE (DP.[DEPTH] = 0 OR DR.[INHERIT_YN] = 'Y')
+       AND D.[USE_YN] = 'Y' AND CAST(GETDATE() AS DATE) BETWEEN D.[START_DT] AND D.[END_DT]
+       AND CAST(GETDATE() AS DATE) BETWEEN DR.[START_DT] AND DR.[END_DT]
+    UNION
+    SELECT GR.[ROLE_ID]
+      FROM [FW].[TB_USER_AD_GROUP] UG
+      JOIN [FW].[TB_AD_GROUP_ROLE] GR ON GR.[AD_GROUP_SID] = UG.[AD_GROUP_SID]
+     WHERE UG.[USER_ID] = @P_USER_ID
+       AND CAST(GETDATE() AS DATE) BETWEEN GR.[START_DT] AND GR.[END_DT]
+  )
+  SELECT [ROLE_ID] FROM [ROLES];

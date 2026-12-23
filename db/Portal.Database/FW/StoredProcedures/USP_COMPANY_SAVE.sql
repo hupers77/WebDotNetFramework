@@ -1,6 +1,7 @@
 -- 회사 등록·수정 (저장 SP 표준 템플릿). 프로그램: SYS_COMPANY_MGT
 -- @P_ROW_VER가 NULL이면 등록, 있으면 수정. 등록은 협력사만 하고 회사 코드는 P0001부터 차례로 부여한다(@P_COMPANY_CD는 무시).
 -- 본사는 초기 데이터 한 건이다.
+-- 데이터 범위 밖의 회사는 고칠 수 없고, 새 회사 등록은 전체 범위(ALL)가 있어야 한다(fw-v1.19.0).
 -- 규칙: 회사 유형은 바꿀 수 없다. 본사는 사용 안 함·계약 종료일을 둘 수 없다. 협력사는 사업자등록번호가 있어야 하고,
 --       다른 협력사와 같으면 안 된다(하이픈·공백 무시, 가입 신청이 사업자등록번호로 회사를 찾으므로).
 -- 계약 종료일을 바꾸면 그 회사 협력사 계정 중 사용 기한이 이전 계약 종료일과 같던 계정(이전 값이 없었으면 기한이 없던 계정)의
@@ -69,6 +70,8 @@ BEGIN
        WHERE [COMPANY_CD] = @P_COMPANY_CD;
 
       IF @OLD_TYPE IS NULL
+         OR NOT EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_COMPANY_MGT') S
+                    WHERE S.[COMPANY_CD] = @P_COMPANY_CD AND S.[DEPT_ID] IS NULL AND S.[USER_ID] IS NULL)
         THROW 50004, 'MSG.NOT_FOUND', 1;
       IF @OLD_VER <> @P_ROW_VER
         THROW 50002, 'MSG.CONCURRENCY', 1;
@@ -89,6 +92,11 @@ BEGIN
       VALUES
         (@P_COMPANY_CD, @P_COMPANY_NM, @P_COMPANY_TYPE_CD, @P_BIZ_REG_NO, @P_ALLOW_IP_LIST, @P_CONTRACT_END_DT, @P_SORT_NO, @P_USE_YN, @P_USER_ID, @P_USER_ID);
       SET @CNT = 1;
+
+      -- 새 회사가 범위에 들어오는 사람(전체 범위)만 등록할 수 있다
+      IF NOT EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_COMPANY_MGT') S
+                    WHERE S.[COMPANY_CD] = @P_COMPANY_CD AND S.[DEPT_ID] IS NULL AND S.[USER_ID] IS NULL)
+        THROW 50003, 'MSG.FORBIDDEN', 1;
     END
     ELSE
     BEGIN

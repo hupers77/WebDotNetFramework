@@ -33,7 +33,27 @@ internal sealed class DataProtectionMfaSecretProtector(IDataProtectionProvider p
 /// </summary>
 /// <param name="UserId">비밀번호를 확인한 사용자.</param>
 /// <param name="PendingSecret">등록 중인 새 비밀키. 이미 등록한 계정이면 null.</param>
-public sealed record MfaTicket(string UserId, byte[]? PendingSecret);
+/// <param name="Stamp">비밀번호를 확인한 때의 계정·브라우저 표시(<see cref="MfaStamp"/>). 그 뒤 로그인이 끝났거나 다른 브라우저면 달라져 대기표가 무효가 된다.</param>
+/// <param name="EmailVerified">인증 앱 등록 전 이메일 본인 확인을 마쳤는지.</param>
+public sealed record MfaTicket(string UserId, byte[]? PendingSecret, string? Stamp = null, bool EmailVerified = false);
+
+/// <summary>
+/// 대기표를 한 번만, 받은 브라우저에서만 쓰게 하는 표시 (fw-v1.19.0). 마지막 로그인 시각·비밀번호·인증 앱 등록 상태와
+/// 브라우저(<c>SESSION.BIND_UA</c>)·IP(<c>SESSION.BIND_IP</c>)를 해시한다. 로그인이 끝나면 마지막 로그인 시각이 바뀌므로 같은 대기표를 다시 쓸 수 없다.
+/// </summary>
+internal static class MfaStamp
+{
+    public static string Create(DateTime? lastLoginDt, DateTime? pwdChgDt, byte[]? pwdHash, byte[]? mfaSecretEnc, string? userAgent, string? clientIp)
+    {
+        var text = string.Join('\n',
+            lastLoginDt?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            pwdChgDt?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            pwdHash is null ? "" : Convert.ToHexString(pwdHash),
+            mfaSecretEnc is null ? "" : Convert.ToHexString(mfaSecretEnc),
+            clientIp, userAgent);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+    }
+}
 
 /// <summary>대기표 암호화 (만료 시각 포함). 만료되었거나 바뀐 값은 null로 돌려준다.</summary>
 public sealed class MfaTicketProtector(IDataProtectionProvider provider)
@@ -41,15 +61,16 @@ public sealed class MfaTicketProtector(IDataProtectionProvider provider)
     /// <summary>대기표 유효 시간: 이 안에 코드를 입력하지 않으면 비밀번호부터 다시 입력한다.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
-    internal const string Purpose = "Portal.Mfa.Ticket.v1";
+    internal const string Purpose = "Portal.Mfa.Ticket.v2";
 
     private readonly ITimeLimitedDataProtector _protector = provider.CreateProtector(Purpose).ToTimeLimitedDataProtector();
 
-    /// <summary>쿠키에 담을 문자열.</summary>
+    /// <summary>쿠키에 담을 문자열. 표시(<see cref="MfaTicket.Stamp"/>)가 없는 대기표는 내보내지 않는다.</summary>
     public string Protect(MfaTicket ticket)
     {
+        ArgumentException.ThrowIfNullOrEmpty(ticket.Stamp);
         var secret = ticket.PendingSecret is null ? "" : Convert.ToBase64String(ticket.PendingSecret);
-        return _protector.Protect($"{ticket.UserId}\n{secret}", Lifetime);
+        return _protector.Protect($"{ticket.UserId}\n{secret}\n{ticket.Stamp}\n{(ticket.EmailVerified ? "Y" : "N")}", Lifetime);
     }
 
     /// <summary>쿠키 값을 대기표로 되돌린다. 없거나, 만료되었거나, 위조되었으면 null.</summary>
@@ -63,8 +84,8 @@ public sealed class MfaTicketProtector(IDataProtectionProvider provider)
         try
         {
             var parts = _protector.Unprotect(value).Split('\n');
-            return parts is [{ Length: > 0 } userId, var secret]
-                ? new MfaTicket(userId, secret.Length == 0 ? null : Convert.FromBase64String(secret))
+            return parts is [{ Length: > 0 } userId, var secret, { Length: > 0 } stamp, var verified]
+                ? new MfaTicket(userId, secret.Length == 0 ? null : Convert.FromBase64String(secret), stamp, verified == "Y")
                 : null;
         }
         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or FormatException)

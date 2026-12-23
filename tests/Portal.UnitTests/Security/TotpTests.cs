@@ -98,16 +98,18 @@ public sealed class TotpTests
         var tickets = new MfaTicketProtector(provider);
         var secret = Totp.NewSecret();
 
-        var withSecret = tickets.Unprotect(tickets.Protect(new MfaTicket("hong", secret)));
-        var enrolled = tickets.Unprotect(tickets.Protect(new MfaTicket("kim", null)));
+        var withSecret = tickets.Unprotect(tickets.Protect(new MfaTicket("hong", secret, "s1", EmailVerified: true)));
+        var enrolled = tickets.Unprotect(tickets.Protect(new MfaTicket("kim", null, "s2")));
 
         Assert.Equal("hong", withSecret!.UserId);
         Assert.Equal(secret, withSecret.PendingSecret);
         Assert.Equal("kim", enrolled!.UserId);
         Assert.Null(enrolled.PendingSecret);
+        Assert.Equal(("s1", true, "s2", false), (withSecret.Stamp, withSecret.EmailVerified, enrolled.Stamp, enrolled.EmailVerified));
+        Assert.Throws<ArgumentNullException>(() => tickets.Protect(new MfaTicket("hong", null))); // 표시 없는 대기표는 내보내지 않는다
         Assert.Null(tickets.Unprotect(null));
         Assert.Null(tickets.Unprotect("garbage"));
-        Assert.Null(tickets.Unprotect(tickets.Protect(new MfaTicket("hong", null)) + "x"));
+        Assert.Null(tickets.Unprotect(tickets.Protect(new MfaTicket("hong", null, "s3")) + "x"));
         // 다른 용도로 암호화한 값(예: 세션 비밀값)은 대기표로 받지 않는다
         Assert.Null(tickets.Unprotect(provider.CreateProtector("other").Protect("hong\n")));
     }

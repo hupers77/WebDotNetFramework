@@ -1,5 +1,6 @@
 -- 첨부 묶음의 파일 목록. 결과셋 1: 묶음(PROGRAM_ID, COMPANY_CD, SHARE_YN, CONFIRM_YN), 결과셋 2: 삭제되지 않은 파일.
 -- 협력사 사용자는 자기 회사 묶음이나 공유 묶음(SHARE_YN = 'Y')만 볼 수 있고, 아니면 0행이다.
+-- 올린 사람 ID는 돌려주지 않는다(익명 게시판 작성자가 드러나지 않게, fw-v1.19.0).
 -- 프로그램 권한(READ)은 화면 서버가 결과셋 1의 PROGRAM_ID로 확인한다.
 CREATE PROCEDURE [FW].[USP_FILE_GET_LIST]
   @P_FILE_GROUP_ID  BIGINT,
@@ -21,7 +22,7 @@ BEGIN
 
   SELECT [FILE_GROUP_ID], [PROGRAM_ID], [COMPANY_CD], [SHARE_YN], [CONFIRM_YN] FROM @G;
 
-  SELECT F.[FILE_ID], F.[ORG_FILE_NM], F.[FILE_EXT], F.[FILE_SIZE], F.[SORT_NO], F.[DOWN_CNT], F.[REG_ID], F.[REG_DT]
+  SELECT F.[FILE_ID], F.[ORG_FILE_NM], F.[FILE_EXT], F.[FILE_SIZE], F.[SORT_NO], F.[DOWN_CNT], F.[REG_DT]
     FROM [FW].[TB_FILE] F
     JOIN @G G ON G.[FILE_GROUP_ID] = F.[FILE_GROUP_ID]
    WHERE F.[DEL_YN] = 'N'

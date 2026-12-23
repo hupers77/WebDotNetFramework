@@ -65,6 +65,14 @@ internal sealed partial class ApiGatewayMiddleware(
                     return;
                 }
 
+                // 비밀값을 재발급하면 그 전에 나간 토큰은 유효 시간이 남아도 받지 않는다 (sv가 없는 이전 버전 토큰도 다시 받아야 한다)
+                if (client.SecretVersion is null || caller.SecretVersion != client.SecretVersion)
+                {
+                    context.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
+                    await WriteErrorAsync(context, StatusCodes.Status401Unauthorized, "invalid_token", "The client secret was reissued. Request a new token.");
+                    return;
+                }
+
                 // 토큰이 아니라 현재 설정의 허용 목록을 기준으로 한다 (허용을 회수하면 토큰이 남아 있어도 막힌다)
                 if (!client.ApiCodes.Contains(operation.Code) || !caller.ApiCodes.Contains(operation.Code))
                 {

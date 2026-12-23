@@ -1,7 +1,7 @@
 -- 부서 등록·수정 (저장 SP 표준 템플릿). 프로그램: SYS_DEPT_MGT
 -- @P_ROW_VER가 NULL이면 등록, 있으면 수정. 등록하면 부서 ID를 D000001부터 차례로 부여한다(@P_DEPT_ID는 무시).
 -- 부서 역할(@P_ROLES: [{"roleId":"..","inheritYn":"Y|N"}])은 이 목록이 되도록 더하고, 빼고, 상속 여부를 고친다.
--- 규칙: 회사는 데이터 범위 안이어야 하고 수정할 때 바꿀 수 없다. 상위 부서는 같은 회사의 부서여야 하고 자기 자신이나 하위 부서일 수 없다.
+-- 규칙: 회사와 부서는 데이터 범위 안이어야 하고(부서 범위면 자기 부서·하위 부서만 고치고 그 아래에만 새로 둔다, fw-v1.19.0) 회사는 수정할 때 바꿀 수 없다. 상위 부서는 같은 회사의 부서여야 하고 자기 자신이나 하위 부서일 수 없다.
 --       사용 중인 부서는 사용 안 함 부서 아래에 둘 수 없고, 사용 중인 하위 부서가 있으면 사용 안 함으로 바꿀 수 없다.
 --       AD 동기화 부서(AD_OU_PATH 있음)는 이름·상위·사용 여부를 바꿀 수 없다(역할과 정렬 순서만).
 --       역할은 COMPANY_TYPE_CD가 비었거나 회사 유형과 같은 사용 중인 것만 줄 수 있고, SYS_ADMIN은 부서로 줄 수 없다(빼는 것은 된다).
@@ -71,11 +71,18 @@ BEGIN
 
     SET @COMPANY_TYPE = (SELECT C.[COMPANY_TYPE_CD] FROM [FW].[TB_COMPANY] C
                           WHERE C.[COMPANY_CD] = @P_COMPANY_CD
-                            AND EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_DEPT_MGT') S WHERE S.[COMPANY_CD] = C.[COMPANY_CD]));
+                            AND EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_DEPT_MGT') S
+                                         WHERE S.[COMPANY_CD] = C.[COMPANY_CD] AND S.[USER_ID] IS NULL
+                                           AND (S.[DEPT_ID] IS NULL OR S.[DEPT_ID] = IIF(@P_ROW_VER IS NULL, @P_PARENT_DEPT_ID, @P_DEPT_ID))));
     IF @COMPANY_TYPE IS NULL
       THROW 50004, 'MSG.NOT_FOUND', 1;
     IF @P_ROW_VER IS NOT NULL AND @OLD_VER <> @P_ROW_VER
       THROW 50002, 'MSG.CONCURRENCY', 1;
+    -- 다른 부서 아래로 옮기려면 옮길 곳도 범위 안이어야 한다(최상위로 옮기는 것은 회사 전체 범위가 있어야 한다)
+    IF @P_ROW_VER IS NOT NULL AND ISNULL(@P_PARENT_DEPT_ID, '') <> ISNULL(@OLD_PARENT, '')
+       AND NOT EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_DEPT_MGT') S
+                        WHERE S.[COMPANY_CD] = @P_COMPANY_CD AND S.[USER_ID] IS NULL AND (S.[DEPT_ID] IS NULL OR S.[DEPT_ID] = @P_PARENT_DEPT_ID))
+      THROW 50004, 'MSG.NOT_FOUND', 1;
     IF @AD_PATH IS NOT NULL
        AND (@P_DEPT_NM <> @OLD_NM OR @P_USE_YN <> @OLD_USE OR ISNULL(@P_PARENT_DEPT_ID, '') <> ISNULL(@OLD_PARENT, ''))
       THROW 50003, 'MSG.DEPT_AD_MANAGED', 1;

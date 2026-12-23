@@ -13,6 +13,7 @@ namespace Portal.IntegrationTests.Web;
 public sealed class MfaScreenTests : IClassFixture<PortalWebFactory>
 {
     private const string Password = "Correct#Pass1";
+    private static readonly DateTime ChangedAt = DateTime.UtcNow; // 대기표 표시에 들어가므로 조회할 때마다 같아야 한다
     private static readonly PasswordHash Hash = new Pbkdf2PasswordHasher().Hash(Password);
     private readonly PortalWebFactory _web;
     private readonly byte[] _enrolledSecret = Totp.NewSecret();
@@ -21,11 +22,12 @@ public sealed class MfaScreenTests : IClassFixture<PortalWebFactory>
     {
         _web = web;
         var secrets = web.Services.GetRequiredService<IMfaSecretProtector>();
+        var enrolled = secrets.Protect(_enrolledSecret);
         _web.Sp
             .Returns("FW.USP_AUTH_GET_USER", p => (string)p["P_LOGIN_USER_ID"]! switch
             {
                 "ptn.new" => User("ptn.new", null),
-                "ptn.old" => User("ptn.old", secrets.Protect(_enrolledSecret)),
+                "ptn.old" => User("ptn.old", enrolled),
                 _ => null,
             })
             .Returns("FW.USP_AUTH_LOGIN_SUCCESS_EXEC", new LoginSession { ExpireDt = DateTime.UtcNow.AddMinutes(30) })
@@ -157,7 +159,7 @@ public sealed class MfaScreenTests : IClassFixture<PortalWebFactory>
         LangCd = "ko",
         PwdHash = Hash.Hash,
         PwdSalt = Hash.Salt,
-        PwdChgDt = DateTime.UtcNow,
+        PwdChgDt = ChangedAt,
         PwdChgReqYn = "N",
         AccountStat = "OK",
         MfaSecretEnc = mfaSecretEnc,

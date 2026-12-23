@@ -107,6 +107,24 @@ public sealed class FileGroupAccessTests
         Assert.Equal((GroupId, "Y"), ((long)call.Parameters["P_FILE_GROUP_ID"]!, (string)call.Parameters["P_MANAGER_YN"]!));
     }
 
+    /// <summary>첨부 추가·삭제: SP가 EDIT_YN을 돌려주면 따르고, 열이 없으면(예전 SP) 볼 수 있는 대로 (V-15).</summary>
+    [Theory]
+    [InlineData("Y", "Y", "Y")]
+    [InlineData("Y", "N", "N")]
+    [InlineData("Y", null, "Y")]
+    [InlineData("N", "Y", "N")]
+    public async Task 수정할수없는상태의기록은_첨부를바꿀수없다(string viewYn, string? editYn, string expected)
+    {
+        Group(FileGroupRules.Record);
+        _sp.Returns(PolicySp, new SpFileGroupAccessPolicy.ViewRow { ViewYn = viewYn, EditYn = editYn });
+        var service = new FileService(_sp, new MemoryFileStorage(), _config, TimeProvider.System, NullLogger<FileService>.Instance, [new SpFileGroupAccessPolicy(_sp, Program, PolicySp)]);
+
+        var access = await service.GetEditAccessAsync(GroupId, manager: true, Ct);
+
+        Assert.Equal((viewYn, expected), (access!.ViewYn, access.EditYn));
+        Assert.Equal("N", (await service.GetAccessAsync(GroupId, manager: true, Ct))!.EditYn); // 조회만 물으면 수정은 답하지 않는다
+    }
+
     private sealed class StubPolicy(string target, Func<FileGroupAccessRequest, bool> decide) : IFileGroupAccessPolicy
     {
         public FileGroupAccessRequest? LastRequest { get; private set; }
