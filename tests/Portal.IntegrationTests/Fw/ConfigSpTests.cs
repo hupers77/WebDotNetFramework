@@ -161,4 +161,20 @@ public sealed class ConfigSpTests(DbFixture fixture)
         Assert.Equal(MessageKeys.NotFound, notFound.MessageKey);
         Assert.Equal(MessageKeys.NoChanges, empty.MessageKey);
     }
+
+    [Theory]
+    [InlineData("MAIL.SMTP_HOST", "MAIL.SMTP_PASSWORD")]
+    [InlineData("LDAP.HOST", "LDAP.BIND_PASSWORD")]
+    public async Task 메일_LDAP서버를_바꾸면_저장된비밀번호도_다시_입력해야한다(string hostKey, string secretKey)
+    {
+        await using var db = await fixture.BeginAsync();
+        async Task<SaveRow> RowAsync(string key, string value) => new() { ConfigKey = key, ConfigVal = value, RowVer = (await GetAsync(db, key)).RowVer };
+
+        Assert.Equal(1, await SaveAsync(db, await RowAsync(hostKey, "a.example.com"))); // 저장된 비밀번호가 없으면 된다
+        Assert.Equal(2, await SaveAsync(db, await RowAsync(hostKey, "b.example.com"), await RowAsync(secretKey, "enc-1")));
+
+        var only = await RowAsync(hostKey, "c.example.com");
+        var ex = await Assert.ThrowsAsync<BizException>(() => SaveAsync(db, only));
+        Assert.Equal("MSG.SECRET_REENTER", ex.MessageKey);
+    }
 }

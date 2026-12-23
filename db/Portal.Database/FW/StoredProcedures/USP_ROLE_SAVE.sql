@@ -4,6 +4,7 @@
 --       SYS_ADMIN 역할은 SYS_ADMIN만 고치고, 데이터 범위 전체·본사·사용은 바꿀 수 없다.
 --       시스템 역할(SYSTEM_YN = Y)은 사용 안 함으로 바꾸거나 회사 유형을 바꿀 수 없다(코드와 초기 데이터가 쓴다).
 --       자기가 가진 역할은 SYS_ADMIN만 고친다(스스로 데이터 범위 넓히기 방지).
+--       데이터 범위를 자기 역할들보다 넓게 두거나, 자기가 줄 수 없는 역할(UFN_GRANT_BLOCKED_ROLES)을 다시 사용으로 바꿀 수 없다(fw-v1.18.0).
 --       계정·부서·AD 그룹·위임에 부여됐거나 기능 권한이 있는 역할은 회사 유형을 바꿀 수 없다(부여 규칙이 어긋나므로).
 -- 수정하면 권한 캐시(AUTH)를 올린다. 감사 로그를 남긴다.
 -- 결과: AFFECTED_CNT, NEW_KEY(역할 ID)
@@ -41,7 +42,7 @@ BEGIN
     THROW 50003, 'MSG.ROLE_PARTNER_SCOPE', 1;
 
   DECLARE @CALLER_SYS_ADMIN BIT = IIF(EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_USER_ID) WHERE [ROLE_ID] = 'SYS_ADMIN'), 1, 0);
-  DECLARE @OLD_VER BINARY(8), @OLD_TYPE VARCHAR(10), @SYSTEM_YN CHAR(1);
+  DECLARE @OLD_VER BINARY(8), @OLD_TYPE VARCHAR(10), @SYSTEM_YN CHAR(1), @OLD_SCOPE VARCHAR(10), @OLD_USE CHAR(1);
   DECLARE @BEFORE NVARCHAR(MAX), @AFTER NVARCHAR(MAX);
 
   BEGIN TRY
@@ -59,7 +60,8 @@ BEGIN
     END
     ELSE
     BEGIN
-      SELECT @OLD_VER = [ROW_VER], @OLD_TYPE = ISNULL([COMPANY_TYPE_CD], '*'), @SYSTEM_YN = [SYSTEM_YN]
+      SELECT @OLD_VER = [ROW_VER], @OLD_TYPE = ISNULL([COMPANY_TYPE_CD], '*'), @SYSTEM_YN = [SYSTEM_YN],
+             @OLD_SCOPE = [DATA_SCOPE_CD], @OLD_USE = [USE_YN]
         FROM [FW].[TB_ROLE] WITH (UPDLOCK, HOLDLOCK)
        WHERE [ROLE_ID] = @P_ROLE_ID;
 
@@ -95,6 +97,11 @@ BEGIN
       -- 데이터 범위·사용 여부가 권한 계산에 들어가므로 캐시를 새로 읽게 한다
       UPDATE [FW].[TB_CACHE_VERSION] SET [VERSION_NO] += 1, [UPD_DT] = SYSUTCDATETIME() WHERE [CACHE_KEY] = 'AUTH';
     END
+
+    -- 새로 만들거나 범위를 바꾸거나 다시 사용으로 바꾼 결과가 내가 줄 수 없는 역할이면 막는다
+    IF (@P_ROW_VER IS NULL OR @OLD_SCOPE <> @P_DATA_SCOPE_CD OR (@OLD_USE = 'N' AND @P_USE_YN = 'Y'))
+       AND EXISTS (SELECT 1 FROM [FW].[UFN_GRANT_BLOCKED_ROLES](@P_USER_ID) B WHERE B.[ROLE_ID] = @P_ROLE_ID)
+      THROW 50003, 'MSG.GRANT_BEYOND', 1;
 
     SET @AFTER = (SELECT [ROLE_ID], [ROLE_NM], [DESCRIPTION], [COMPANY_TYPE_CD], [DATA_SCOPE_CD], [SYSTEM_YN], [SORT_NO], [USE_YN]
                     FROM [FW].[TB_ROLE] WHERE [ROLE_ID] = @P_ROLE_ID

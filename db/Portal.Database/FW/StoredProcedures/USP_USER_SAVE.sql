@@ -2,6 +2,7 @@
 -- 이름, 상태(ACTIVE/LOCKED/DORMANT/RETIRED), 계정 사용 기한, 부서(@P_DEPT_ID, NULL이면 부서 없음), 직접 부여 역할(@P_ROLE_IDS: JSON 배열, 이 목록이 되도록 더하고 뺀다)을 저장한다.
 -- 규칙: 자기 자신의 상태·역할·부서는 바꿀 수 없다(부서가 바뀌면 부서 역할도 바뀐다). 역할은 COMPANY_TYPE_CD가 비었거나 사용자 회사 유형과 같은 것만 줄 수 있다
 --       (협력사 사용자에게 본사 역할 금지). SYS_ADMIN 역할을 주고 빼는 것과 SYS_ADMIN 사용자를 고치는 것은 SYS_ADMIN만 한다.
+--       자기가 줄 수 없는 역할(UFN_GRANT_BLOCKED_ROLES)은 직접 주거나 부서를 옮겨 생기게 할 수 없다(fw-v1.18.0).
 --       대상은 @P_PROGRAM_ID의 데이터 범위(UFN_DATA_SCOPE) 안이어야 하고(밖이면 없는 것으로 본다), 협력사 관리 화면(PTN_USER_MGT)에서는
 --       협력사 역할(COMPANY_TYPE_CD = 'PARTNER')만 줄 수 있다.
 --       부서는 사용자와 같은 회사의 사용 중인 부서여야 한다(지금 부서를 그대로 두는 것은 사용 안 함이어도 된다).
@@ -79,8 +80,15 @@ BEGIN
       THROW 50003, 'MSG.USER_SELF_CHANGE', 1;
     IF @CALLER_SYS_ADMIN = 0
        AND (EXISTS (SELECT 1 FROM [FW].[TB_USER_ROLE] WHERE [USER_ID] = @P_TARGET_USER_ID AND [ROLE_ID] = 'SYS_ADMIN')
+            OR EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_TARGET_USER_ID) WHERE [ROLE_ID] = 'SYS_ADMIN')
             OR EXISTS (SELECT 1 FROM @ADDED WHERE [ROLE_ID] = 'SYS_ADMIN'))
       THROW 50003, 'MSG.USER_SYS_ADMIN_ONLY', 1;
+    IF EXISTS (SELECT 1 FROM [FW].[UFN_GRANT_BLOCKED_ROLES](@P_USER_ID) B
+                WHERE EXISTS (SELECT 1 FROM @ADDED A WHERE A.[ROLE_ID] = B.[ROLE_ID])
+                   OR (@DEPT_CHANGED = 1
+                       AND EXISTS (SELECT 1 FROM [FW].[UFN_DEPT_ROLES](@P_DEPT_ID) N WHERE N.[ROLE_ID] = B.[ROLE_ID])
+                       AND NOT EXISTS (SELECT 1 FROM [FW].[UFN_DEPT_ROLES](@OLD_DEPT) O WHERE O.[ROLE_ID] = B.[ROLE_ID])))
+      THROW 50003, 'MSG.GRANT_BEYOND', 1;
     IF EXISTS (SELECT 1 FROM @ADDED A JOIN [FW].[TB_ROLE] R ON R.[ROLE_ID] = A.[ROLE_ID]
                 WHERE R.[USE_YN] <> 'Y' OR (R.[COMPANY_TYPE_CD] IS NOT NULL AND R.[COMPANY_TYPE_CD] <> @COMPANY_TYPE)
                    OR (@P_PROGRAM_ID = 'PTN_USER_MGT' AND ISNULL(R.[COMPANY_TYPE_CD], '') <> 'PARTNER'))

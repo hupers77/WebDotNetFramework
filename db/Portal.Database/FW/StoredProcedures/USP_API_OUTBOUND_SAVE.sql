@@ -1,6 +1,7 @@
 -- 송신 대상 일괄 저장 (추가·수정·삭제). 프로그램: SYS_API_OUTBOUND_MGT
 -- @P_ROWS_JSON: [{rowStat(I/U/D), targetKey, targetNm, baseUrl, authTypeCd, authHeader, authUser, secretMode('KEEP'/'SET'), secretEnc, timeoutSec, retryCount, allowPrivateYn, useYn, rowVer(16진수; U·D 필수)}]
 -- secretEnc는 웹서버가 암호화한 값이다. KEEP이면 기존 비밀값을 그대로 둔다. 인증 방식이 NONE이면 비밀값·사용자·헤더를 지운다.
+-- 접속 서버(프로토콜·호스트·포트)가 바뀌면 KEEP을 받지 않는다: 저장된 비밀값이 다른 서버로 나가지 않게 다시 입력해야 한다(fw-v1.18.0).
 -- 감사 로그에는 비밀값을 넣지 않는다(설정 여부만). 결과: AFFECTED_CNT
 CREATE PROCEDURE [FW].[USP_API_OUTBOUND_SAVE]
   @P_ROWS_JSON  NVARCHAR(MAX),
@@ -49,6 +50,12 @@ BEGIN
   IF EXISTS (SELECT 1 FROM @R R LEFT JOIN [FW].[TB_API_OUTBOUND] O ON O.[TARGET_KEY] = R.[TARGET_KEY]
               WHERE R.[ROW_STAT] IN ('I', 'U') AND R.[AUTH_TYPE_CD] <> 'NONE' AND R.[SECRET_MODE] = 'KEEP' AND O.[AUTH_SECRET_ENC] IS NULL)
     THROW 50005, 'MSG.INVALID_INPUT', 1;
+
+  IF EXISTS (SELECT 1 FROM @R R JOIN [FW].[TB_API_OUTBOUND] O ON O.[TARGET_KEY] = R.[TARGET_KEY]
+              WHERE R.[ROW_STAT] = 'U' AND R.[AUTH_TYPE_CD] <> 'NONE' AND R.[SECRET_MODE] = 'KEEP'
+                AND LEFT(O.[BASE_URL], CHARINDEX('/', O.[BASE_URL] + '/', CHARINDEX('://', O.[BASE_URL]) + 3) - 1)
+                 <> LEFT(R.[BASE_URL], CHARINDEX('/', R.[BASE_URL] + '/', CHARINDEX('://', R.[BASE_URL]) + 3) - 1))
+    THROW 50003, 'MSG.SECRET_REENTER', 1;
 
   DECLARE @CNT INT = 0, @N INT;
   DECLARE @BEFORE NVARCHAR(MAX), @AFTER NVARCHAR(MAX);

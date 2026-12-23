@@ -358,7 +358,7 @@ public sealed class UserAdminSpTests(DbFixture fixture)
     [Fact]
     public async Task 부서지정_부서역할을받고_권한캐시를올리고_감사로그에남는다()
     {
-        await using var db = await BeginAsync(fixture);
+        await using var db = await BeginAsync(fixture, "SYS_ADMIN"); // 감사자 역할은 시스템 관리자만 준다
         await db.SeedDeptAsync("IT_U_D1", "HQ");
         await db.ExecAsync("INSERT INTO FW.TB_DEPT_ROLE (DEPT_ID, ROLE_ID) VALUES ('IT_U_D1', 'SECURITY_AUDITOR')");
         var cacheBefore = await db.ScalarAsync<long>("SELECT VERSION_NO FROM FW.TB_CACHE_VERSION WHERE CACHE_KEY = 'AUTH'");

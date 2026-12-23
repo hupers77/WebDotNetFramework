@@ -117,6 +117,7 @@ git grep -n -E "CREATE (OR ALTER )?PROCEDURE \[?FW\]?\." -- 'db/Portal.Database'
 | `fw-v1.15.0` | 있음 | 세션이 브라우저·IP에 묶임 | 업무 JS는 `fw.ajax`·`fw.upload`만(5-3), 프록시 뒤면 `Portal:ForwardedHeaders` 필수, 세션 SP를 덮어썼으면 다시 합침 | 같은 곳 8장 |
 | `fw-v1.16.0` | 있음 | `USP_FILE_SAVE @P_DETECTED_TYPE_CD` 필수 | 업로드는 `FileService.UploadAsync`만, 업무 확장자는 `FILE_EXT.ATTR1`, **배포 전 `db/ops/precheck-fw-v1.16.0.sql` 0행**, `OpenInline` → `OpenInlineAsync` | 같은 곳 8장 |
 | `fw-v1.17.0` | 있음 | 없음(웹보다 DB 먼저) | 첨부를 쓰는 업무 프로그램마다 기록 단위 권한 SP 작성·`AddFileGroupAccessSp` 등록(5-12), 모두 등록한 뒤 `FILE.RECORD_VIEW_STRICT = Y` | 같은 곳 9장 |
+| `fw-v1.18.0` | 있음 | 없음(DB 먼저 또는 함께) | 감사자 역할을 주는 사람을 시스템 관리자로 바꾸고, 12시간 넘게 켜 두는 현황판 계정이 있으면 `SESSION.MAX_HOURS` 검토. 업무 SP가 역할·권한 표에 직접 쓰면 공통 검사 함수 사용 | 같은 곳 10장 |
 
 깨지는 변경을 한 번에 찾는 명령(업무 코드에서 결과가 있으면 고침):
 

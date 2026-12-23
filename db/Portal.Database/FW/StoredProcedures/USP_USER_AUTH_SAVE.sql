@@ -4,6 +4,7 @@
 -- 규칙: 대상은 현재 사용자의 데이터 범위 안이어야 한다(밖이면 없는 것으로 본다). 자기 예외 권한은 SYS_ADMIN만 고친다(스스로 권한 올리기 방지).
 --       시스템 관리자는 코드에서 모든 권한을 가지므로 예외 권한을 두지 않는다. 기능은 프로그램이 쓰는 기능이어야 한다.
 --       새로 넣거나 바꾼 행은 종료일이 오늘 이후여야 하고, 추가 허용(GRANT)은 대상의 회사 유형에 열린 화면이어야 한다(차단은 어디든 된다).
+--       관리 프로그램의 기능은 자기가 가진 것만 추가 허용하거나 차단을 풀 수 있다(UFN_GRANT_BLOCKED_FUNCS, fw-v1.18.0).
 -- 동시성: 조회 때 받은 VERSION(UFN_USER_AUTH_VERSION)과 같아야 한다.
 -- 바뀐 것이 있으면 감사 로그(전후 목록)를 남기고 권한 캐시(AUTH)를 올린다.
 -- 결과: AFFECTED_CNT(추가+삭제+변경 건수)
@@ -81,6 +82,13 @@ BEGIN
                                               AND O.[GRANT_TYPE] = N.[GRANT_TYPE] AND O.[END_DT] = N.[END_DT]);
     IF EXISTS (SELECT 1 FROM @CHANGED WHERE [END_DT] < @TODAY)
       THROW 50003, 'MSG.USER_AUTH_END_PAST', 1;
+    IF EXISTS (SELECT 1 FROM [FW].[UFN_GRANT_BLOCKED_FUNCS](@P_USER_ID) B
+                WHERE EXISTS (SELECT 1 FROM @CHANGED C WHERE C.[PROGRAM_ID] = B.[PROGRAM_ID] AND C.[FUNC_CD] = B.[FUNC_CD] AND C.[GRANT_TYPE] = 'GRANT')
+                   OR EXISTS (SELECT 1 FROM @OLD O
+                               WHERE O.[PROGRAM_ID] = B.[PROGRAM_ID] AND O.[FUNC_CD] = B.[FUNC_CD] AND O.[GRANT_TYPE] = 'DENY' AND O.[END_DT] >= @TODAY
+                                 AND NOT EXISTS (SELECT 1 FROM @NEW N WHERE N.[PROGRAM_ID] = O.[PROGRAM_ID] AND N.[FUNC_CD] = O.[FUNC_CD]
+                                                                        AND N.[GRANT_TYPE] = 'DENY' AND N.[END_DT] >= O.[END_DT])))
+      THROW 50003, 'MSG.GRANT_BEYOND', 1;
     IF EXISTS (SELECT 1 FROM @CHANGED N
                  JOIN [FW].[UFN_PROGRAM_SCOPE]() S ON S.[PROGRAM_ID] = N.[PROGRAM_ID]
                 WHERE N.[GRANT_TYPE] = 'GRANT'

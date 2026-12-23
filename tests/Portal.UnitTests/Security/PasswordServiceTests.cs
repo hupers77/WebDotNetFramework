@@ -42,6 +42,19 @@ public sealed class PasswordServiceTests
         var ex = await Assert.ThrowsAsync<BizException>(() => Service.ChangeAsync("wrong", "Brand#New2026"));
 
         Assert.Equal(PasswordMessageKeys.CurrentMismatch, ex.MessageKey);
+        var fail = _sp.LastCall(AuthSp.LoginFail); // 로그인 실패와 같은 횟수로 센다
+        Assert.Equal("hong", fail.Parameters["P_LOGIN_USER_ID"]);
+        Assert.Equal(LoginResultCodes.FailPassword, fail.Parameters["P_LOGIN_RESULT_CD"]);
+    }
+
+    [Fact]
+    public async Task 현재비밀번호를_틀려_잠기면_잠김안내()
+    {
+        _sp.Returns(AuthSp.LoginFail, new LoginFailResult { LockYn = "Y" });
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => Service.ChangeAsync("wrong", "Brand#New2026"));
+
+        Assert.Equal(AuthMessageKeys.Locked, ex.MessageKey);
     }
 
     [Fact]

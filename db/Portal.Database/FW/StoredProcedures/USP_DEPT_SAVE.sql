@@ -5,6 +5,7 @@
 --       사용 중인 부서는 사용 안 함 부서 아래에 둘 수 없고, 사용 중인 하위 부서가 있으면 사용 안 함으로 바꿀 수 없다.
 --       AD 동기화 부서(AD_OU_PATH 있음)는 이름·상위·사용 여부를 바꿀 수 없다(역할과 정렬 순서만).
 --       역할은 COMPANY_TYPE_CD가 비었거나 회사 유형과 같은 사용 중인 것만 줄 수 있고, SYS_ADMIN은 부서로 줄 수 없다(빼는 것은 된다).
+--       자기가 속한 부서(상위 부서 포함)를 고쳐 자기 역할을 늘릴 수 없고, 자기가 줄 수 없는 역할(UFN_GRANT_BLOCKED_ROLES)이 새로 생기게 할 수 없다(fw-v1.18.0).
 -- 역할·상속·상위·사용 여부가 바뀌면 권한 캐시(AUTH)를 갱신한다. 감사 로그를 남긴다.
 -- 결과: AFFECTED_CNT, NEW_KEY(부서 ID)
 CREATE PROCEDURE [FW].[USP_DEPT_SAVE]
@@ -49,6 +50,9 @@ BEGIN
   DECLARE @COMPANY_TYPE VARCHAR(10), @OLD_COMPANY VARCHAR(10), @OLD_VER BINARY(8), @OLD_PARENT VARCHAR(20), @OLD_USE CHAR(1),
           @OLD_NM NVARCHAR(100), @AD_PATH NVARCHAR(400), @PARENT_USE CHAR(1);
   DECLARE @BEFORE NVARCHAR(MAX), @AFTER NVARCHAR(MAX);
+  DECLARE @MY_OLD TABLE ([ROLE_ID] VARCHAR(30) PRIMARY KEY);    -- 저장 전 내 역할
+  DECLARE @DEPT_OLD TABLE ([ROLE_ID] VARCHAR(30) PRIMARY KEY);  -- 저장 전 이 부서 사용자가 받던 역할(상속 포함)
+  DECLARE @BLOCKED TABLE ([ROLE_ID] VARCHAR(30) PRIMARY KEY);   -- 내가 줄 수 없는 역할
 
   BEGIN TRY
     BEGIN TRAN;
@@ -109,6 +113,16 @@ BEGIN
                        OR (R.[COMPANY_TYPE_CD] IS NOT NULL AND R.[COMPANY_TYPE_CD] <> @COMPANY_TYPE)))
       THROW 50003, 'MSG.DEPT_ROLE_TYPE', 1;
 
+    INSERT INTO @MY_OLD ([ROLE_ID]) SELECT [ROLE_ID] FROM [FW].[UFN_USER_ROLES](@P_USER_ID);
+    INSERT INTO @DEPT_OLD ([ROLE_ID]) SELECT [ROLE_ID] FROM [FW].[UFN_DEPT_ROLES](@P_DEPT_ID) WHERE @P_ROW_VER IS NOT NULL;
+    INSERT INTO @BLOCKED ([ROLE_ID]) SELECT [ROLE_ID] FROM [FW].[UFN_GRANT_BLOCKED_ROLES](@P_USER_ID);
+    -- 새로 넣는 역할과 새로 하위 부서에 물려주는 역할 (사용 안 함 부서라 아직 효력이 없는 것도 본다)
+    IF EXISTS (SELECT 1 FROM @WANT W JOIN @BLOCKED B ON B.[ROLE_ID] = W.[ROLE_ID]
+                WHERE NOT EXISTS (SELECT 1 FROM [FW].[TB_DEPT_ROLE] DR
+                                   WHERE @P_ROW_VER IS NOT NULL AND DR.[DEPT_ID] = @P_DEPT_ID AND DR.[ROLE_ID] = W.[ROLE_ID]
+                                     AND (DR.[INHERIT_YN] = 'Y' OR W.[INHERIT_YN] = 'N')))
+      THROW 50003, 'MSG.GRANT_BEYOND', 1;
+
     IF @P_ROW_VER IS NULL
     BEGIN
       -- 다음 부서 ID (D + 6자리 일련번호). 동시에 등록해도 겹치지 않게 잠근다
@@ -150,6 +164,14 @@ BEGIN
       FROM @WANT W
      WHERE NOT EXISTS (SELECT 1 FROM [FW].[TB_DEPT_ROLE] DR WHERE DR.[DEPT_ID] = @P_DEPT_ID AND DR.[ROLE_ID] = W.[ROLE_ID]);
     SET @ROLE_CHANGES += @@ROWCOUNT;
+
+    -- 저장한 결과로 판단한다: 상위 부서를 바꾸거나 부서를 다시 사용으로 바꿔 생기는 역할도 같은 규칙으로 막힌다
+    IF NOT EXISTS (SELECT 1 FROM @MY_OLD WHERE [ROLE_ID] = 'SYS_ADMIN')
+       AND EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_USER_ID) R WHERE NOT EXISTS (SELECT 1 FROM @MY_OLD O WHERE O.[ROLE_ID] = R.[ROLE_ID]))
+      THROW 50003, 'MSG.DEPT_SELF', 1;
+    IF EXISTS (SELECT 1 FROM [FW].[UFN_DEPT_ROLES](@P_DEPT_ID) R JOIN @BLOCKED B ON B.[ROLE_ID] = R.[ROLE_ID]
+                WHERE NOT EXISTS (SELECT 1 FROM @DEPT_OLD O WHERE O.[ROLE_ID] = R.[ROLE_ID]))
+      THROW 50003, 'MSG.GRANT_BEYOND', 1;
 
     SET @AFTER = (SELECT D.[DEPT_ID], D.[COMPANY_CD], D.[PARENT_DEPT_ID], D.[DEPT_NM], D.[SORT_NO], D.[USE_YN],
                          (SELECT [ROLE_ID], [INHERIT_YN] FROM [FW].[TB_DEPT_ROLE] WHERE [DEPT_ID] = D.[DEPT_ID] ORDER BY [ROLE_ID] FOR JSON PATH) AS [ROLES]

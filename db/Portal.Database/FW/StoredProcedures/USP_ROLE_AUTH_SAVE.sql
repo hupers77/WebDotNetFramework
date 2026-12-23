@@ -1,6 +1,7 @@
 -- 역할 한 개의 기능 권한을 통째로 저장 (화면의 체크 상태 그대로). 프로그램: SYS_ROLE_AUTH_MGT
 -- @P_FUNCS: [{"programId":"SYS_USER_MGT","funcCd":"READ"}, ...] 사용 중인 프로그램의 부여할 기능 전부. 사용 안 함 프로그램의 권한은 건드리지 않는다.
 -- 규칙: SYS_ADMIN 역할은 코드에서 전부 허용하므로 고치지 않는다. 자기가 가진 역할은 SYS_ADMIN만 고친다(스스로 권한 올리기 방지).
+--       관리 프로그램의 기능은 자기가 가진 것만 새로 줄 수 있다(UFN_GRANT_BLOCKED_FUNCS, fw-v1.18.0).
 --       조회(READ) 없이 다른 기능만 줄 수 없다. 새로 주는 권한은 역할의 회사 유형에 맞는 프로그램이어야 한다(UFN_PROGRAM_SCOPE).
 -- 바뀐 것이 있으면 감사 로그(전후 기능 목록)를 남기고 역할 ROW_VER와 권한 캐시(AUTH)를 올린다.
 -- 결과: AFFECTED_CNT(추가+삭제 건수)
@@ -63,6 +64,10 @@ BEGIN
       FROM [FW].[TB_ROLE_PROGRAM_FUNC] RF
       JOIN [FW].[TB_PROGRAM] P ON P.[PROGRAM_ID] = RF.[PROGRAM_ID]
      WHERE RF.[ROLE_ID] = @P_ROLE_ID AND P.[USE_YN] = 'Y';
+
+    IF EXISTS (SELECT 1 FROM @NEW N JOIN [FW].[UFN_GRANT_BLOCKED_FUNCS](@P_USER_ID) B ON B.[PROGRAM_ID] = N.[PROGRAM_ID] AND B.[FUNC_CD] = N.[FUNC_CD]
+                WHERE NOT EXISTS (SELECT 1 FROM @OLD O WHERE O.[PROGRAM_ID] = N.[PROGRAM_ID] AND O.[FUNC_CD] = N.[FUNC_CD]))
+      THROW 50003, 'MSG.GRANT_BEYOND', 1;
 
     -- 새로 주는 권한만 공개 대상을 본다 (이미 있던 권한은 그대로 둘 수 있다)
     IF EXISTS (SELECT 1 FROM @NEW N

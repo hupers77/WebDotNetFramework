@@ -1,6 +1,7 @@
 -- 계정 잠금 해제 / 2단계 인증 초기화 (실행 SP). 프로그램: SYS_USER_MGT, PTN_USER_MGT
 -- @P_ACTION_CD = 'UNLOCK': 비밀번호 실패로 잠긴 계정을 풀고 실패 횟수를 0으로 (관리자 잠금은 상태 USER_STAT_CD로 따로 다룬다).
 -- @P_ACTION_CD = 'MFA_RESET': 인증 앱 등록을 지워 다음 로그인에서 QR 등록 화면이 다시 나오게 한다(휴대폰 교체·분실).
+--   분실·탈취 뒤에 쓰는 기능이므로 그 계정의 열린 세션도 함께 끝낸다(END_REASON_CD = MFA_REQUIRED, fw-v1.18.0).
 -- 규칙: 자기 자신에게는 할 수 없고, SYS_ADMIN 사용자는 SYS_ADMIN만 할 수 있다.
 --       대상은 @P_PROGRAM_ID의 데이터 범위(UFN_DATA_SCOPE) 안이어야 한다(밖이면 없는 것으로 본다). 감사 로그를 남긴다(비밀키 값은 남기지 않음).
 -- 결과: AFFECTED_CNT (이미 풀려 있거나 등록 전이면 0)
@@ -32,7 +33,8 @@ BEGIN
                     WHERE S.[COMPANY_CD] = U.[COMPANY_CD] AND (S.[DEPT_ID] IS NULL OR S.[DEPT_ID] = U.[DEPT_ID])
                       AND (S.[USER_ID] IS NULL OR S.[USER_ID] = U.[USER_ID])))
       THROW 50004, 'MSG.NOT_FOUND', 1;
-    IF EXISTS (SELECT 1 FROM [FW].[TB_USER_ROLE] WHERE [USER_ID] = @P_TARGET_USER_ID AND [ROLE_ID] = 'SYS_ADMIN')
+    IF (EXISTS (SELECT 1 FROM [FW].[TB_USER_ROLE] WHERE [USER_ID] = @P_TARGET_USER_ID AND [ROLE_ID] = 'SYS_ADMIN')
+        OR EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_TARGET_USER_ID) WHERE [ROLE_ID] = 'SYS_ADMIN'))
        AND NOT EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_USER_ID) WHERE [ROLE_ID] = 'SYS_ADMIN')
       THROW 50003, 'MSG.USER_SYS_ADMIN_ONLY', 1;
 
@@ -48,6 +50,11 @@ BEGIN
 
     IF @CNT > 0
     BEGIN
+      IF @P_ACTION_CD = 'MFA_RESET'
+        UPDATE [FW].[TB_USER_SESSION]
+           SET [END_DT] = SYSUTCDATETIME(), [END_REASON_CD] = 'MFA_REQUIRED', [UPD_ID] = @P_USER_ID, [UPD_DT] = SYSUTCDATETIME()
+         WHERE [USER_ID] = @P_TARGET_USER_ID AND [END_DT] IS NULL;
+
       DECLARE @AFTER NVARCHAR(MAX) = (SELECT @P_ACTION_CD AS [ACTION] FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
       EXEC [LOG].[USP_AUDIT_WRITE]
         @P_TABLE_NM = 'FW.TB_USER', @P_ACTION_CD = 'U', @P_ROW_KEY = @P_TARGET_USER_ID,
