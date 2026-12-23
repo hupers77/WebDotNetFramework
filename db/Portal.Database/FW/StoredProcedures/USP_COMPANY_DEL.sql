@@ -1,6 +1,7 @@
 -- 회사 삭제 (삭제 SP 표준 템플릿). 프로그램: SYS_COMPANY_MGT
 -- 잘못 등록한 협력사만 지운다. 본사, 그리고 계정·부서·가입 신청·첨부 파일이 하나라도 있는 회사는 지우지 않는다
 -- (기록을 남겨야 하므로 사용 안 함으로 바꾼다). 감사 로그를 남긴다.
+-- 데이터 범위 밖의 회사는 없는 것으로 본다(fw-v1.19.0).
 -- 결과: AFFECTED_CNT
 CREATE PROCEDURE [FW].[USP_COMPANY_DEL]
   @P_COMPANY_CD  VARCHAR(10),
@@ -23,6 +24,8 @@ BEGIN
      WHERE [COMPANY_CD] = @P_COMPANY_CD;
 
     IF @TYPE IS NULL
+       OR NOT EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_COMPANY_MGT') S
+                    WHERE S.[COMPANY_CD] = @P_COMPANY_CD AND S.[DEPT_ID] IS NULL AND S.[USER_ID] IS NULL)
       THROW 50004, 'MSG.NOT_FOUND', 1;
     IF @P_ROW_VER IS NULL OR @VER <> @P_ROW_VER
       THROW 50002, 'MSG.CONCURRENCY', 1;

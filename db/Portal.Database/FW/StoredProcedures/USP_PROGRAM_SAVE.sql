@@ -3,6 +3,7 @@
 -- @P_FUNCS: ["READ","CREATE",...] 이 프로그램이 쓰는 기능 전부 (공통코드 FUNC_CD의 사용 중인 코드). 조회(READ)는 꼭 있어야 한다.
 -- 규칙: 서버 경로(TB_PROGRAM_API)가 요구하는 기능은 뺄 수 없다(코드가 그 기능으로 권한을 검사하므로).
 --       뺀 기능의 역할·사용자 예외 권한은 함께 지운다. 홈과 프로그램 관리 화면은 사용 안 함으로 바꿀 수 없다(다시 켤 화면이 없어진다).
+-- 개인정보 화면 표시(PII_YN)를 끄는 것은 시스템 관리자만 할 수 있다(MSG.PROGRAM_PII_OFF).
 -- 바뀌면 감사 로그(프로그램 행, 기능 전후 목록)를 남기고 권한·메뉴 캐시(AUTH, MENU)를 올린다.
 -- 결과: AFFECTED_CNT, NEW_KEY(프로그램 ID)
 CREATE PROCEDURE [FW].[USP_PROGRAM_SAVE]
@@ -71,6 +72,10 @@ BEGIN
         THROW 50004, 'MSG.NOT_FOUND', 1;
       IF @OLD_VER <> @P_ROW_VER
         THROW 50002, 'MSG.CONCURRENCY', 1;
+      -- 개인정보 화면 표시를 끄면 조회 기록과 사유 입력이 함께 꺼지므로 시스템 관리자만 끈다(fw-v1.19.0)
+      IF @P_PII_YN = 'N' AND EXISTS (SELECT 1 FROM [FW].[TB_PROGRAM] WHERE [PROGRAM_ID] = @P_PROGRAM_ID AND [PII_YN] = 'Y')
+         AND NOT EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_USER_ID) WHERE [ROLE_ID] = 'SYS_ADMIN')
+        THROW 50003, 'MSG.PROGRAM_PII_OFF', 1;
       INSERT INTO @OLD ([FUNC_CD]) SELECT [FUNC_CD] FROM [FW].[TB_PROGRAM_FUNC] WHERE [PROGRAM_ID] = @P_PROGRAM_ID;
     END
 

@@ -14,12 +14,12 @@ namespace Portal.Security.Authentication;
 /// <summary>
 /// ID/PW 로그인, 세션 확인, 로그아웃 (설계서 5장). 쿠키 발급과 화면 이동은 웹 계층이 한다.
 /// 비밀번호가 틀렸을 때는 ID가 없는 경우와 같은 메시지·같은 계산량으로 응답해 계정 존재 여부를 숨긴다.
-/// 잠김·만료·IP 차단은 비밀번호가 맞았을 때만 알려 준다.
+/// 만료·IP 차단은 비밀번호가 맞았을 때만 알려 주고, 잠긴 계정은 비밀번호가 맞아도 틀렸을 때와 같은 문구로 답한다(맞았는지 드러나지 않게, fw-v1.19.0).
 /// 2단계 인증 대상(협력사 <c>AUTH.PARTNER_MFA</c>, 관리자 역할 <c>AUTH.ADMIN_MFA</c>)은 비밀번호가 맞아도 세션을 만들지 않고
 /// <see cref="LoginResult.MfaRequired"/>를 돌려준다. 코드를 확인하면(<see cref="VerifyMfaAsync"/>) 세션을 만든다.
 /// 틀린 코드도 로그인 실패로 세어 같은 횟수에서 잠근다.
 /// 이메일 인증번호를 허용하는 대상(<c>AUTH.PARTNER_EMAIL_OTP</c>, <c>AUTH.ADMIN_EMAIL_OTP</c>, 이메일 등록)은 인증 앱 대신
-/// 메일로 받은 6자리 번호로도 확인할 수 있다(<see cref="SendMfaEmailAsync"/>, <see cref="MfaVerifyRequest.Email"/>).
+/// 메일로 받은 6자리 번호로도 확인할 수 있다(<see cref="SendMfaEmailAsync(Mfa.MfaTicket, string, CancellationToken)"/>, <see cref="MfaVerifyRequest.Email"/>).
 /// </summary>
 public sealed partial class AuthService(
     ISpExecutor sp,
@@ -106,12 +106,12 @@ public sealed partial class AuthService(
         if (denied is { } d)
         {
             await FailAsync(user.UserId, d.ResultCd, userAgent, cancellationToken);
-            return LoginResult.Fail(d.MessageKey);
+            return LoginResult.Fail(d.MessageKey == AuthMessageKeys.Locked ? MessageKeys.LoginFailed : d.MessageKey);
         }
 
         if (RequiresMfa(user, external is not null))
         {
-            return new LoginResult(false, null, UserId: user.UserId, MfaRequired: true, MfaEnrolled: user.MfaSecretEnc is not null);
+            return new LoginResult(false, null, UserId: user.UserId, MfaRequired: true, MfaEnrolled: user.MfaSecretEnc is not null, MfaStamp: StampOf(user, userAgent));
         }
 
         return await CreateSessionAsync(user, external is not null ? AuthMethods.Ad : AuthMethods.Form, null, userAgent, cancellationToken);
@@ -125,7 +125,7 @@ public sealed partial class AuthService(
     {
         var userAgent = Truncate(request.UserAgent, MaxUserAgentLength);
         var user = await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = request.Ticket.UserId }, cancellationToken);
-        if (user is null)
+        if (user is null || !IsTicketValid(request.Ticket, user, userAgent))
         {
             return LoginResult.Fail(AuthMessageKeys.MfaExpired);
         }
@@ -139,10 +139,16 @@ public sealed partial class AuthService(
         var mfaMethod = await FindExternalValidatorAsync(user.UserId, cancellationToken) is null ? AuthMethods.FormMfa : AuthMethods.AdMfa;
         if (request.Email)
         {
-            return await VerifyEmailOtpAsync(user, request.Code, userAgent, mfaMethod, cancellationToken);
+            return await VerifyEmailOtpAsync(user, request, userAgent, mfaMethod, cancellationToken);
         }
 
         var enrolling = user.MfaSecretEnc is null;
+        if (enrolling && !request.Ticket.EmailVerified && RequiresEnrollEmail(user))
+        {
+            // 화면은 등록 정보를 보여 주지 않는다. 확인을 건너뛰고 바로 보낸 요청이다
+            return LoginResult.Fail(AuthMessageKeys.MfaExpired);
+        }
+
         byte[]? secret;
         try
         {
@@ -191,19 +197,29 @@ public sealed partial class AuthService(
         await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = userId }, cancellationToken) is { } user
         && AllowsEmailOtp(user);
 
+    /// <summary>2단계 인증 화면에서 이메일 인증번호로 할 수 있는 일 (로그인, 인증 앱 등록 전 본인 확인).</summary>
+    public async Task<MfaEmailOptions> GetMfaEmailOptionsAsync(Mfa.MfaTicket ticket, CancellationToken cancellationToken = default) =>
+        await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = ticket.UserId }, cancellationToken) is { } user
+            ? new MfaEmailOptions(AllowsEmailOtp(user), !ticket.EmailVerified && RequiresEnrollEmail(user))
+            : new MfaEmailOptions(false, false);
+
     /// <summary>
     /// 이메일 인증번호를 만들어 메일로 보낸다. 제한(60초 간격, 1시간 5통)을 넘으면 보내지 않고 사유를 돌려준다.
     /// 번호는 해시만 DB에 두고 원문은 메일로만 나간다. 메일을 못 보내면 번호를 쓸 수 없지만 1분 뒤 다시 보낼 수 있다.
     /// </summary>
-    public async Task<MfaEmailSendResult> SendMfaEmailAsync(Mfa.MfaTicket ticket, CancellationToken cancellationToken = default)
+    public async Task<MfaEmailSendResult> SendMfaEmailAsync(Mfa.MfaTicket ticket, CancellationToken cancellationToken = default) =>
+        await SendMfaEmailAsync(ticket, null, cancellationToken);
+
+    /// <summary>이메일 인증번호 발송. <paramref name="userAgent"/>는 대기표를 받은 브라우저인지 확인하는 데 쓴다.</summary>
+    public async Task<MfaEmailSendResult> SendMfaEmailAsync(Mfa.MfaTicket ticket, string? userAgent, CancellationToken cancellationToken = default)
     {
         var user = await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = ticket.UserId }, cancellationToken);
-        if (user is null || Deny(user) is not null)
+        if (user is null || !IsTicketValid(ticket, user, Truncate(userAgent, MaxUserAgentLength)) || Deny(user) is not null)
         {
             return new MfaEmailSendResult(false, AuthMessageKeys.MfaExpired);
         }
 
-        if (!AllowsEmailOtp(user))
+        if (!AllowsEmailOtp(user) && !RequiresEnrollEmail(user))
         {
             return new MfaEmailSendResult(false, AuthMessageKeys.OtpMailFailed);
         }
@@ -239,13 +255,16 @@ public sealed partial class AuthService(
         return new MfaEmailSendResult(true, AuthMessageKeys.OtpSent);
     }
 
-    private async Task<LoginResult> VerifyEmailOtpAsync(AuthUser user, string? code, string? userAgent, string mfaMethod, CancellationToken cancellationToken)
+    private async Task<LoginResult> VerifyEmailOtpAsync(AuthUser user, MfaVerifyRequest request, string? userAgent, string mfaMethod, CancellationToken cancellationToken)
     {
-        if (!AllowsEmailOtp(user))
+        // 등록 전 본인 확인만 되는 계정은 이메일 번호로 로그인할 수 없다
+        var enroll = request.Enroll && RequiresEnrollEmail(user);
+        if (!enroll && !AllowsEmailOtp(user))
         {
             return LoginResult.Fail(AuthMessageKeys.MfaExpired);
         }
 
+        var code = request.Code;
         var matched = EmailOtp.IsWellFormed(code)
             && (await sp.QuerySingleAsync<OtpVerified>(
                 AuthSp.OtpVerify,
@@ -255,6 +274,11 @@ public sealed partial class AuthService(
         {
             var failed = await FailAsync(user.UserId, LoginResultCodes.FailMfa, userAgent, cancellationToken, mfaMethod);
             return LoginResult.Fail(failed?.LockYn == "Y" ? AuthMessageKeys.Locked : AuthMessageKeys.OtpInvalid);
+        }
+
+        if (enroll)
+        {
+            return new LoginResult(false, null, UserId: user.UserId, EnrollConfirmed: true);
         }
 
         // 인증 앱을 등록하지 않아도 되고, 등록된 TOTP 단계(MFA_LAST_STEP)는 건드리지 않는다
@@ -269,6 +293,23 @@ public sealed partial class AuthService(
         user.HasEmail == "Y"
         && ((user.UserTypeCd == "PARTNER" && config.GetBool(ConfigKeys.AuthPartnerMfa) && config.GetBool(ConfigKeys.AuthPartnerEmailOtp))
             || (user.AdminYn == "Y" && config.GetBool(ConfigKeys.AuthAdminMfa) && config.GetBool(ConfigKeys.AuthAdminEmailOtp)));
+
+    /// <summary>
+    /// 인증 앱을 처음 등록하기 전에 이메일로 본인을 확인해야 하는지 (<c>AUTH.MFA_ENROLL_EMAIL</c>). 비밀번호만 아는 사람이 먼저 등록하지 못하게 한다.
+    /// 이메일이 없는 계정이나 메일을 보내지 않는 서버에서는 확인할 방법이 없어 적용하지 않는다.
+    /// </summary>
+    private bool RequiresEnrollEmail(AuthUser user) =>
+        user.MfaSecretEnc is null && user.HasEmail == "Y"
+        && config.GetBool(ConfigKeys.MailEnabled) && config.GetBool(ConfigKeys.AuthMfaEnrollEmail);
+
+    private string StampOf(AuthUser user, string? userAgent) => MfaStamp.Create(
+        user.LastLoginDt, user.PwdChgDt, user.PwdHash, user.MfaSecretEnc,
+        config.GetBool(ConfigKeys.SessionBindUa) ? userAgent : null,
+        config.GetBool(ConfigKeys.SessionBindIp) ? currentUser.ClientIp : null);
+
+    // 화면에서 온 대기표에는 항상 표시가 있다(MfaTicketProtector). 없는 것은 코드가 직접 만든 대기표뿐이다
+    private bool IsTicketValid(Mfa.MfaTicket ticket, AuthUser user, string? userAgent) =>
+        ticket.Stamp is null || string.Equals(ticket.Stamp, StampOf(user, userAgent), StringComparison.Ordinal);
 
     /// <summary>2단계 인증 대상인지: 협력사(<c>AUTH.PARTNER_MFA</c>) 또는 관리자 역할(<c>AUTH.ADMIN_MFA</c>).</summary>
     /// <summary>

@@ -46,7 +46,7 @@ internal sealed partial class ApiTokenService(IApiClientStore clients, IPassword
         }
 
         var lifetime = TimeSpan.FromMinutes(config.GetInt(ConfigKeys.ApiTokenMinutes));
-        var token = jwt.Create(client.ClientId, client.ApiCodes.Order(StringComparer.Ordinal), lifetime, out _);
+        var token = jwt.Create(client.ClientId, client.ApiCodes.Order(StringComparer.Ordinal), lifetime, out _, client.SecretVersion);
         return new ApiTokenResult(token, (int)lifetime.TotalSeconds);
     }
 

@@ -211,9 +211,9 @@ USING (VALUES
   (N'MSG.SYSTEM_ERROR', N'ko', N'일시적인 오류가 발생했습니다. 문제가 계속되면 추적 ID를 관리자에게 알려 주세요.', N'MSG'),
   (N'MSG.SYSTEM_ERROR', N'en', N'A temporary error occurred. If it continues, give the trace ID to the administrator.', N'MSG'),
   (N'MSG.SYSTEM_ERROR', N'zh-CN', N'发生临时错误。如果问题持续，请将追踪ID告知管理员。', N'MSG'),
-  (N'MSG.LOGIN_FAILED', N'ko', N'ID 또는 비밀번호가 올바르지 않습니다.', N'MSG'),
-  (N'MSG.LOGIN_FAILED', N'en', N'The ID or password is incorrect.', N'MSG'),
-  (N'MSG.LOGIN_FAILED', N'zh-CN', N'ID或密码不正确。', N'MSG'),
+  (N'MSG.LOGIN_FAILED', N'ko', N'로그인하지 못했습니다. ID와 비밀번호를 확인하세요. 여러 번 틀리면 계정이 잠기며, 계속 안 되면 잠시 후 다시 시도하거나 관리자에게 문의하세요.', N'MSG'),
+  (N'MSG.LOGIN_FAILED', N'en', N'Sign-in failed. Check your ID and password. Repeated failures lock the account; if it still does not work, try again later or contact the administrator.', N'MSG'),
+  (N'MSG.LOGIN_FAILED', N'zh-CN', N'登录失败。请检查ID和密码。多次输错账户将被锁定；如仍无法登录，请稍后重试或联系管理员。', N'MSG'),
   (N'MSG.INVALID_INPUT', N'ko', N'입력값이 올바르지 않습니다.', N'MSG'),
   (N'MSG.INVALID_INPUT', N'en', N'The input is not valid.', N'MSG'),
   (N'MSG.INVALID_INPUT', N'zh-CN', N'输入值不正确。', N'MSG'),
@@ -1390,6 +1390,21 @@ USING (VALUES
   (N'MSG.DEPT_SELF', N'ko', N'자기가 속한 부서를 바꿔 자기 역할을 늘릴 수 없습니다. 다른 관리자에게 요청하세요.', N'MSG'),
   (N'MSG.DEPT_SELF', N'en', N'You cannot add roles to yourself by changing your own department. Ask another administrator.', N'MSG'),
   (N'MSG.DEPT_SELF', N'zh-CN', N'不能通过更改自己所属的部门来增加自己的角色。请联系其他管理员。', N'MSG'),
+  (N'MSG.CONFIG_SYS_ADMIN', N'ko', N'로그인·비밀번호·세션 같은 보안 설정은 시스템 관리자만 바꿀 수 있습니다.', N'MSG'),
+  (N'MSG.CONFIG_SYS_ADMIN', N'en', N'Only a system administrator can change security settings such as sign-in, password and session.', N'MSG'),
+  (N'MSG.CONFIG_SYS_ADMIN', N'zh-CN', N'登录、密码、会话等安全设置只能由系统管理员修改。', N'MSG'),
+  (N'MSG.CONFIG_RANGE', N'ko', N'보안 기준을 벗어난 값은 저장할 수 없습니다. 설명에 적힌 범위를 확인하세요.', N'MSG'),
+  (N'MSG.CONFIG_RANGE', N'en', N'This value is outside the allowed security range. Check the range in the description.', N'MSG'),
+  (N'MSG.CONFIG_RANGE', N'zh-CN', N'该值超出安全标准范围，无法保存。请查看说明中的范围。', N'MSG'),
+  (N'MSG.PROGRAM_PII_OFF', N'ko', N'개인정보 화면 표시는 시스템 관리자만 끌 수 있습니다. 끄면 개인정보 조회 기록이 남지 않습니다.', N'MSG'),
+  (N'MSG.PROGRAM_PII_OFF', N'en', N'Only a system administrator can turn off the personal data flag. Turning it off stops personal data access logging.', N'MSG'),
+  (N'MSG.PROGRAM_PII_OFF', N'zh-CN', N'只有系统管理员可以关闭个人信息标记。关闭后将不再记录个人信息查询。', N'MSG'),
+  (N'MSG.FILE_TEMP_EXCEEDED', N'ko', N'저장하지 않은 첨부가 너무 많습니다. 작성 중인 내용을 저장하거나 내일 다시 시도하세요.', N'MSG'),
+  (N'MSG.FILE_TEMP_EXCEEDED', N'en', N'You have too many unsaved attachments. Save your work or try again tomorrow.', N'MSG'),
+  (N'MSG.FILE_TEMP_EXCEEDED', N'zh-CN', N'未保存的附件过多。请先保存正在编辑的内容，或明天再试。', N'MSG'),
+  (N'MSG.FILE_RECORD_LOCKED', N'ko', N'수정할 수 없는 상태의 문서라 첨부를 바꿀 수 없습니다.', N'MSG'),
+  (N'MSG.FILE_RECORD_LOCKED', N'en', N'The attachments cannot be changed because the document is not editable.', N'MSG'),
+  (N'MSG.FILE_RECORD_LOCKED', N'zh-CN', N'该文档当前不可修改，无法更改附件。', N'MSG'),
   (N'MSG.GRANT_BEYOND', N'ko', N'자기에게 없는 관리 권한이나 더 넓은 데이터 범위는 줄 수 없습니다. 시스템 관리자에게 요청하세요.', N'MSG'),
   (N'MSG.GRANT_BEYOND', N'en', N'You cannot grant administration permissions you do not have, or a wider data scope than your own. Ask a system administrator.', N'MSG'),
   (N'MSG.GRANT_BEYOND', N'zh-CN', N'不能授予自己没有的管理权限或比自己更大的数据范围。请联系系统管理员。', N'MSG'),
@@ -1603,6 +1618,12 @@ USING (VALUES
   (N'MFA.EMAIL_GUIDE', N'ko', N'등록된 이메일로 받은 6자리 번호를 입력하세요. 번호는 5분 동안 유효합니다.', N'LABEL'),
   (N'MFA.EMAIL_GUIDE', N'en', N'Enter the 6-digit code sent to your registered email. The code is valid for 5 minutes.', N'LABEL'),
   (N'MFA.EMAIL_GUIDE', N'zh-CN', N'请输入发送到您登记邮箱的6位验证码。验证码5分钟内有效。', N'LABEL'),
+  (N'MFA.ENROLL_EMAIL_GUIDE', N'ko', N'인증 앱을 처음 등록합니다. 본인 확인을 위해 등록된 이메일로 인증번호를 받아 입력하세요.', N'LABEL'),
+  (N'MFA.ENROLL_EMAIL_GUIDE', N'en', N'You are registering an authenticator app for the first time. To confirm it is you, get a code at your registered email and enter it.', N'LABEL'),
+  (N'MFA.ENROLL_EMAIL_GUIDE', N'zh-CN', N'您正在首次注册身份验证器应用。为确认是您本人，请获取发送到登记邮箱的验证码并输入。', N'LABEL'),
+  (N'BTN.MFA_ENROLL_CONTINUE', N'ko', N'확인하고 인증 앱 등록', N'LABEL'),
+  (N'BTN.MFA_ENROLL_CONTINUE', N'en', N'Verify and set up the app', N'LABEL'),
+  (N'BTN.MFA_ENROLL_CONTINUE', N'zh-CN', N'确认并注册应用', N'LABEL'),
   (N'MFA.EMAIL_OR', N'ko', N'인증 앱 대신 이메일로 인증할 수도 있습니다.', N'LABEL'),
   (N'MFA.EMAIL_OR', N'en', N'You can also verify by email instead of an authenticator app.', N'LABEL'),
   (N'MFA.EMAIL_OR', N'zh-CN', N'也可以使用邮件验证代替身份验证器应用。', N'LABEL'),
@@ -2539,4 +2560,17 @@ USING (VALUES
 ) AS S ([RES_KEY], [LANG_CD], [RES_TEXT], [RES_TYPE])
    ON T.[RES_KEY] = S.[RES_KEY] AND T.[LANG_CD] = S.[LANG_CD]
 WHEN NOT MATCHED THEN INSERT ([RES_KEY], [LANG_CD], [RES_TEXT], [RES_TYPE]) VALUES (S.[RES_KEY], S.[LANG_CD], S.[RES_TEXT], S.[RES_TYPE]);
+GO
+
+-- 로그인 실패 문구: 잠긴 계정도 같은 문구로 답하므로 잠금 안내를 함께 넣었다(fw-v1.19.0).
+-- 예전 기본값 그대로인 행만 바꾸고, 운영자가 고친 문구는 그대로 둔다.
+UPDATE T
+   SET T.[RES_TEXT] = N.[NEW_TEXT], T.[UPD_DT] = SYSUTCDATETIME()
+  FROM [FW].[TB_LANG_RESOURCE] T
+  JOIN (VALUES
+    (N'ko', N'ID 또는 비밀번호가 올바르지 않습니다.', N'로그인하지 못했습니다. ID와 비밀번호를 확인하세요. 여러 번 틀리면 계정이 잠기며, 계속 안 되면 잠시 후 다시 시도하거나 관리자에게 문의하세요.'),
+    (N'en', N'The ID or password is incorrect.', N'Sign-in failed. Check your ID and password. Repeated failures lock the account; if it still does not work, try again later or contact the administrator.'),
+    (N'zh-CN', N'ID或密码不正确。', N'登录失败。请检查ID和密码。多次输错账户将被锁定；如仍无法登录，请稍后重试或联系管理员。')
+  ) AS N ([LANG_CD], [OLD_TEXT], [NEW_TEXT]) ON N.[LANG_CD] = T.[LANG_CD] AND N.[OLD_TEXT] = T.[RES_TEXT]
+ WHERE T.[RES_KEY] = N'MSG.LOGIN_FAILED';
 GO

@@ -19,7 +19,7 @@ public sealed class FileGroupDto
     public string ConfirmYn { get; set; } = "N";
 }
 
-/// <summary>첨부 파일 한 건 (<c>FW.USP_FILE_GET_LIST</c> 결과셋 2). 저장 경로는 내보내지 않는다.</summary>
+/// <summary>첨부 파일 한 건 (<c>FW.USP_FILE_GET_LIST</c> 결과셋 2). 저장 경로와 올린 사람 ID(익명 게시판)는 내보내지 않는다.</summary>
 public sealed class FileItemDto
 {
     /// <summary>파일 ID (다운로드·삭제에 쓴다).</summary>
@@ -39,9 +39,6 @@ public sealed class FileItemDto
 
     /// <summary>다운로드 횟수.</summary>
     public int DownCnt { get; set; }
-
-    /// <summary>올린 사용자.</summary>
-    public string RegId { get; set; } = "";
 
     /// <summary>올린 일시 (UTC).</summary>
     public DateTime RegDt
@@ -114,6 +111,9 @@ public sealed class FileGroupAccessDto
 
     /// <summary>Y면 볼 수 있다.</summary>
     public string ViewYn { get; set; } = "N";
+
+    /// <summary>Y면 기록의 상태가 첨부 추가·삭제를 허용한다. <see cref="FileService.GetEditAccessAsync"/>만 채운다(프로그램 권한과 소유자 확인은 따로 한다).</summary>
+    public string EditYn { get; set; } = "N";
 }
 
 /// <summary>첨부 묶음에 적용하는 기록 규칙 (<c>FW.USP_FILE_GROUP_ACCESS_GET</c>의 <c>RULE_CD</c>).</summary>
@@ -156,6 +156,12 @@ public static class FileMessageKeys
 
     /// <summary>빈 파일은 올릴 수 없습니다.</summary>
     public const string Empty = "MSG.FILE_EMPTY";
+
+    /// <summary>저장하지 않은 첨부가 사용자별 한도를 넘었습니다.</summary>
+    public const string TempExceeded = "MSG.FILE_TEMP_EXCEEDED";
+
+    /// <summary>수정할 수 없는 상태의 기록이라 첨부를 바꿀 수 없습니다.</summary>
+    public const string RecordLocked = "MSG.FILE_RECORD_LOCKED";
 
     /// <summary>저장된 파일이 올릴 때와 달라(SHA-256 불일치) 내려줄 수 없습니다.</summary>
     public const string IntegrityFailed = "MSG.FILE_INTEGRITY";

@@ -3,6 +3,8 @@
 -- 변경 이력(TB_CONFIG_HIST)과 감사 로그를 남긴 뒤 캐시 버전(CONFIG)을 올려 모든 서버에 반영한다.
 -- SECRET 값은 이력·감사 로그에 남기지 않는다(변경 사실만 기록).
 -- 메일·LDAP 서버 주소·포트·암호화 여부를 바꾸면 저장된 비밀번호도 같이 다시 입력해야 한다(비밀번호가 다른 서버로 나가지 않게, fw-v1.18.0).
+-- 보안 설정(AUTH.*, PWD.*, SESSION.*, 첨부 확인, 로그 보관)은 시스템 관리자만 바꿀 수 있고(MSG.CONFIG_SYS_ADMIN),
+-- 정해 둔 범위를 벗어난 값은 누구도 저장할 수 없다(MSG.CONFIG_RANGE, fw-v1.19.0).
 -- 결과: AFFECTED_CNT (실제로 바뀐 설정 수)
 CREATE PROCEDURE [FW].[USP_CONFIG_SAVE]
   @P_ROWS       [FW].[TVP_CONFIG] READONLY,
@@ -50,6 +52,19 @@ BEGIN
                  JOIN [FW].[TB_CONFIG] S ON S.[CONFIG_KEY] = K.[SECRET_KEY] AND S.[CONFIG_VAL] IS NOT NULL
                 WHERE NOT EXISTS (SELECT 1 FROM @CHANGED N WHERE N.[CONFIG_KEY] = K.[SECRET_KEY]))
       THROW 50003, 'MSG.SECRET_REENTER', 1;
+
+    IF EXISTS (SELECT 1 FROM @CHANGED
+                WHERE [CONFIG_KEY] LIKE 'AUTH.%' OR [CONFIG_KEY] LIKE 'PWD.%' OR [CONFIG_KEY] LIKE 'SESSION.%'
+                   OR [CONFIG_KEY] IN ('FILE.VERIFY_HASH', 'FILE.RECORD_VIEW_STRICT', 'FILE.ZIP_INSPECT', 'LOG.RETENTION_YEARS'))
+       AND NOT EXISTS (SELECT 1 FROM [FW].[UFN_USER_ROLES](@P_USER_ID) WHERE [ROLE_ID] = 'SYS_ADMIN')
+      THROW 50003, 'MSG.CONFIG_SYS_ADMIN', 1;
+    -- 허용 범위. 바꾸면 05_CONFIG.sql의 설명도 같이 고친다
+    IF EXISTS (SELECT 1
+                 FROM (VALUES ('PWD.MIN_LEN_3TYPES', 8, 64), ('PWD.MIN_LEN_2TYPES', 10, 64), ('PWD.LOCK_COUNT', 1, 10),
+                              ('SESSION.IDLE_MINUTES', 1, 240), ('AUTH.LOGIN_RATE_PER_MIN', 1, 100), ('LOG.RETENTION_YEARS', 2, 100)) K ([CONFIG_KEY], [MIN_VAL], [MAX_VAL])
+                 JOIN @CHANGED C ON C.[CONFIG_KEY] = K.[CONFIG_KEY]
+                WHERE ISNULL(TRY_CAST(C.[NEW_VAL] AS INT), -1) NOT BETWEEN K.[MIN_VAL] AND K.[MAX_VAL])
+      THROW 50005, 'MSG.CONFIG_RANGE', 1;
 
     IF @CNT > 0
     BEGIN

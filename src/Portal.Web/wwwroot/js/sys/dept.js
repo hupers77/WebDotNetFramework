@@ -66,6 +66,11 @@ function renderParentOptions() {
         }
     };
     walk('');
+    // 상위 부서가 내 관리 범위 밖이면 목록에 없다. 그대로 저장할 수 있게 지금 값을 선택지로 남긴다
+    if (current.parentDeptId && !depth.has(current.parentDeptId)) {
+        options.push(new Option(current.parentDeptId, current.parentDeptId));
+    }
+
     inputs.parent.replaceChildren(...options);
     inputs.parent.value = current.parentDeptId ?? '';
 }

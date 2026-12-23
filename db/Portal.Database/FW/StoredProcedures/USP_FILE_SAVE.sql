@@ -1,6 +1,7 @@
 -- 첨부 파일 한 건 등록. FileService가 저장소에 내용을 쓴 뒤 호출한다(실패하면 FileService가 저장한 내용을 지운다).
 -- 묶음 ID가 없으면 새 임시 묶음(CONFIRM_YN = 'N')을 올린 사용자의 회사로 만들고, 있으면 그 묶음에 추가한다.
 -- 확장자는 공통코드 FILE_EXT(사용 중)만, 크기·개수는 설정 FILE.MAX_SIZE_MB·FILE.MAX_COUNT까지 허용한다.
+-- 저장하지 않은 임시 첨부는 사용자별로 FILE.TEMP_MAX_COUNT·FILE.TEMP_MAX_MB까지만 받는다(fw-v1.19.0, MSG.FILE_TEMP_EXCEEDED).
 -- 협력사 사용자는 자기 회사 묶음에만 추가할 수 있다. 프로그램 권한(CREATE/UPDATE)은 호출 전에 화면 서버가 확인한다.
 -- 확장자 변조 방지(fw-v1.16.0): 원래 이름의 확장자가 @P_FILE_EXT와 같아야 하고, 서버가 내용으로 판정한 형식(@P_DETECTED_TYPE_CD)이
 -- 그 확장자의 허용 형식(공통코드 FILE_EXT.ATTR1, 쉼표 구분)에 있어야 한다. ATTR1이 비었거나 ANY면 실행 파일·HTML(EXE, MARKUP)만 막는다.
@@ -51,6 +52,22 @@ BEGIN
   DECLARE @MAX_COUNT INT = TRY_CAST((SELECT [CONFIG_VAL] FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'FILE.MAX_COUNT') AS INT);
   IF @P_FILE_SIZE > ISNULL(@MAX_SIZE_MB, 0) * 1048576
     THROW 50005, 'MSG.FILE_TOO_LARGE', 1;
+
+  -- 저장하지 않은 첨부로 저장 공간을 채우지 못하게 사용자별 한도를 둔다(0이면 끔). 최근 하루의 임시 첨부와 지운 첨부를 센다
+  DECLARE @TEMP_MAX_COUNT INT = ISNULL(TRY_CAST((SELECT [CONFIG_VAL] FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'FILE.TEMP_MAX_COUNT') AS INT), 200);
+  DECLARE @TEMP_MAX_MB BIGINT = ISNULL(TRY_CAST((SELECT [CONFIG_VAL] FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'FILE.TEMP_MAX_MB') AS BIGINT), 1000);
+  IF @TEMP_MAX_COUNT > 0 OR @TEMP_MAX_MB > 0
+  BEGIN
+    DECLARE @TEMP_COUNT INT, @TEMP_BYTES BIGINT;
+    SELECT @TEMP_COUNT = COUNT(*), @TEMP_BYTES = ISNULL(SUM(F.[FILE_SIZE]), 0)
+      FROM [FW].[TB_FILE] F
+      JOIN [FW].[TB_FILE_GROUP] G ON G.[FILE_GROUP_ID] = F.[FILE_GROUP_ID]
+     WHERE F.[REG_ID] = @P_USER_ID AND F.[REG_DT] > DATEADD(DAY, -1, SYSUTCDATETIME())
+       AND (G.[CONFIRM_YN] = 'N' OR F.[DEL_YN] = 'Y');
+    IF (@TEMP_MAX_COUNT > 0 AND @TEMP_COUNT >= @TEMP_MAX_COUNT)
+       OR (@TEMP_MAX_MB > 0 AND @TEMP_BYTES + @P_FILE_SIZE > @TEMP_MAX_MB * 1048576)
+      THROW 50005, 'MSG.FILE_TEMP_EXCEEDED', 1;
+  END
 
   DECLARE @FILE_ID BIGINT;
 

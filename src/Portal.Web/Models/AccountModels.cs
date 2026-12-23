@@ -97,6 +97,9 @@ public sealed class MfaForm
     /// <summary>true면 이메일 인증번호로 확인한다.</summary>
     public bool Email { get; set; }
 
+    /// <summary>true면 이메일 인증번호를 확인한 뒤 인증 앱 등록으로 이어 간다.</summary>
+    public bool Enroll { get; set; }
+
     /// <summary>로그인 후 돌아갈 같은 사이트 경로.</summary>
     public string? ReturnUrl { get; set; }
 }
@@ -108,7 +111,11 @@ public sealed class MfaForm
 /// <param name="EmailAllowed">이메일 인증번호를 쓸 수 있는지 (받기 버튼을 보인다).</param>
 /// <param name="EmailMode">이메일 인증번호를 입력하는 중인지 (인증 앱 등록 안내는 숨기고 번호 입력만 보인다).</param>
 /// <param name="Notice">오류가 아닌 안내 메시지 키 (인증번호를 보냈다 등).</param>
-public sealed record MfaViewModel(string? ReturnUrl, string? MessageKey, MfaEnrollInfo? Enroll, bool EmailAllowed = false, bool EmailMode = false, string? Notice = null);
+/// <param name="EmailLogin">이메일 인증번호로 로그인할 수 있는지.</param>
+/// <param name="EnrollCheck">인증 앱 등록 전에 이메일로 본인을 확인해야 하는지 (등록 안내는 아직 보이지 않는다).</param>
+public sealed record MfaViewModel(
+    string? ReturnUrl, string? MessageKey, MfaEnrollInfo? Enroll, bool EmailAllowed = false, bool EmailMode = false, string? Notice = null,
+    bool EmailLogin = false, bool EnrollCheck = false);
 
 /// <summary>인증 앱 등록 정보.</summary>
 /// <param name="SecretKey">직접 입력할 등록 키 (Base32, 4자씩 띄움).</param>

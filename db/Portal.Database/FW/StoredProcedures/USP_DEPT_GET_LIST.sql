@@ -1,5 +1,5 @@
 -- 회사 한 곳의 부서 전부 (트리 화면용, 쪽 나눔 없음). 프로그램: SYS_DEPT_MGT
--- 화면이 PARENT_DEPT_ID로 트리를 만든다. 회사는 데이터 범위(UFN_DATA_SCOPE) 안이어야 하고, 범위 밖이면 0행.
+-- 화면이 PARENT_DEPT_ID로 트리를 만든다. 데이터 범위(UFN_DATA_SCOPE) 안의 부서만 돌려준다(부서 범위면 자기 부서·하위 부서만, 본인 범위면 0행).
 -- @P_INCLUDE_UNUSED_YN = 'N'이면 사용 중인 부서만 (사용 안 함 부서 아래의 부서도 함께 빠진다).
 -- AD_YN = 'Y'는 AD 동기화로 만든 부서(이름·상위·사용 여부를 동기화가 정한다).
 -- 결과: DEPT_ID, COMPANY_CD, PARENT_DEPT_ID, DEPT_NM, AD_YN, SORT_NO, USE_YN, USER_CNT(이 부서 소속 계정), CHILD_CNT, ROLE_IDS, UPD_ID, UPD_DT, ROW_VER
@@ -35,6 +35,7 @@ BEGIN
          D.[UPD_ID], D.[UPD_DT], D.[ROW_VER]
     FROM [VISIBLE] V
     JOIN [FW].[TB_DEPT] D ON D.[DEPT_ID] = V.[DEPT_ID]
-   WHERE EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_DEPT_MGT') S WHERE S.[COMPANY_CD] = D.[COMPANY_CD])
+   WHERE EXISTS (SELECT 1 FROM [FW].[UFN_DATA_SCOPE](@P_USER_ID, 'SYS_DEPT_MGT') S
+                    WHERE S.[COMPANY_CD] = D.[COMPANY_CD] AND S.[USER_ID] IS NULL AND (S.[DEPT_ID] IS NULL OR S.[DEPT_ID] = D.[DEPT_ID]))
    ORDER BY V.[DEPTH], D.[SORT_NO], D.[DEPT_NM], D.[DEPT_ID];
 END

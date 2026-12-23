@@ -268,4 +268,52 @@ public sealed class FileSpTests(DbFixture fixture)
 
         Assert.Equal("MSG.NOT_FOUND", ex.MessageKey);
     }
+
+    [Fact]
+    public async Task 임시첨부는_사용자별_한도까지만()
+    {
+        await using var db = await fixture.BeginAsync();
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = '2' WHERE CONFIG_KEY = 'FILE.TEMP_MAX_COUNT'");
+        var first = await SaveAsync(db);
+        await SaveAsync(db);
+        await ConfirmAsync(db, first!.FileGroupId, recordGroupId: 0); // 저장이 끝난 첨부는 세지 않는다
+        await SaveAsync(db);
+
+        Assert.Equal(FileMessageKeys.TempExceeded, (await Assert.ThrowsAsync<BizException>(() => SaveAsync(db))).MessageKey);
+    }
+
+    [Fact]
+    public async Task 임시첨부_크기합도_센다()
+    {
+        await using var db = await fixture.BeginAsync();
+        await db.ExecAsync("UPDATE FW.TB_CONFIG SET CONFIG_VAL = '1' WHERE CONFIG_KEY = 'FILE.TEMP_MAX_MB'");
+        await SaveAsync(db, size: 1_000_000);
+
+        Assert.Equal(FileMessageKeys.TempExceeded, (await Assert.ThrowsAsync<BizException>(() => SaveAsync(db, size: 100_000))).MessageKey);
+    }
+
+    [Fact]
+    public async Task 남의임시묶음은_확정할수없다()
+    {
+        await using var db = await fixture.BeginAsync();
+        var saved = await SaveAsync(db);
+        await db.SeedUserAsync("it.other", "HQ", "EMP", roles: ["PORTAL_ADMIN"]);
+        db.AsUser("it.other", "HQ", "EMP");
+
+        Assert.Equal("MSG.NOT_FOUND", (await Assert.ThrowsAsync<BizException>(() => ConfirmAsync(db, saved!.FileGroupId, null))).MessageKey);
+    }
+
+    [Fact]
+    public async Task 다른기록의묶음은_기록묶음을_넘기면_거절된다()
+    {
+        await using var db = await fixture.BeginAsync();
+        var saved = await SaveAsync(db);
+        await ConfirmAsync(db, saved!.FileGroupId, 0);
+        await ConfirmAsync(db, saved.FileGroupId, saved.FileGroupId); // 자기 기록을 다시 저장
+
+        Assert.Equal("MSG.NOT_FOUND", (await Assert.ThrowsAsync<BizException>(() => ConfirmAsync(db, saved.FileGroupId, 0))).MessageKey);
+    }
+
+    private static Task<Portal.Data.SaveResult> ConfirmAsync(TestDb db, long groupId, long? recordGroupId) =>
+        db.Sp.ExecuteAsync("FW.USP_FILE_GROUP_CONFIRM_EXEC", new { P_FILE_GROUP_ID = groupId, P_PROGRAM_ID = Program, P_SHARE_YN = "N", P_RECORD_GROUP_ID = recordGroupId }, Ct);
 }

@@ -18,6 +18,12 @@ public interface IFileGroupAccessPolicy
 
     /// <summary>현재 사용자가 묶음이 붙은 업무 기록을 볼 수 있는지. 기록을 찾지 못하면 false를 돌려준다.</summary>
     Task<bool> CanViewAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 지금 이 기록의 첨부를 더하거나 지울 수 있는지 (fw-v1.19.0). 결재가 끝난 문서처럼 바꾸면 안 되는 상태면 false.
+    /// 볼 수 있을 때만 불린다. 구현하지 않으면 볼 수 있는 사람은 예전처럼 프로그램 권한과 소유자 규칙만 따른다.
+    /// </summary>
+    Task<bool> CanEditAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default) => Task.FromResult(true);
 }
 
 /// <summary>기록 단위 권한을 물을 첨부 묶음. 사용자는 SP 공통 파라미터(<c>@P_USER_ID</c>)로 전달된다.</summary>
@@ -29,17 +35,26 @@ public sealed record FileGroupAccessRequest(long FileGroupId, string ProgramId, 
 /// <summary>
 /// 업무 SP로 판단하는 정책. SP는 <c>@P_FILE_GROUP_ID BIGINT</c>, <c>@P_MANAGER_YN CHAR(1)</c>과 공통 파라미터를 받아
 /// <c>VIEW_YN</c> 한 행을 돌려준다. <c>Y</c>일 때만 볼 수 있고, 0행이면 볼 수 없다.
+/// <c>EDIT_YN</c>도 돌려주면 <c>Y</c>일 때만 첨부를 더하거나 지울 수 있다. 이 열이 없는 SP(fw-v1.18.0까지의 형식)는 볼 수 있으면 허용한다.
 /// </summary>
 internal sealed class SpFileGroupAccessPolicy(ISpExecutor sp, string targetProgramId, string spName) : IFileGroupAccessPolicy
 {
     public bool CanHandle(string programId) => string.Equals(targetProgramId, programId, StringComparison.OrdinalIgnoreCase);
 
     public async Task<bool> CanViewAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default) =>
-        await sp.QuerySingleAsync<ViewRow>(spName, new { P_FILE_GROUP_ID = request.FileGroupId, P_MANAGER_YN = request.Manager ? "Y" : "N" }, cancellationToken) is { ViewYn: "Y" };
+        await GetAsync(request, cancellationToken) is { ViewYn: "Y" };
+
+    public async Task<bool> CanEditAsync(FileGroupAccessRequest request, CancellationToken cancellationToken = default) =>
+        await GetAsync(request, cancellationToken) is { ViewYn: "Y", EditYn: null or "Y" };
+
+    private Task<ViewRow?> GetAsync(FileGroupAccessRequest request, CancellationToken cancellationToken) =>
+        sp.QuerySingleAsync<ViewRow>(spName, new { P_FILE_GROUP_ID = request.FileGroupId, P_MANAGER_YN = request.Manager ? "Y" : "N" }, cancellationToken);
 
     /// <summary>업무 SP 결과 한 행.</summary>
     internal sealed class ViewRow
     {
         public string ViewYn { get; set; } = "N";
+
+        public string? EditYn { get; set; }
     }
 }

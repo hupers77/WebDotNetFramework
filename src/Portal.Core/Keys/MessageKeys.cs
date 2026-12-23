@@ -33,7 +33,7 @@ public static class MessageKeys
     /// <summary>일시적인 오류가 발생했습니다. (추적 ID 함께 표시)</summary>
     public const string SystemError = "MSG.SYSTEM_ERROR";
 
-    /// <summary>ID 또는 비밀번호가 올바르지 않습니다.</summary>
+    /// <summary>로그인하지 못했습니다. ID·비밀번호 오류와 잠긴 계정에 같은 문구를 쓴다 (비밀번호가 맞았는지 드러나지 않게).</summary>
     public const string LoginFailed = "MSG.LOGIN_FAILED";
 
     /// <summary>입력값이 올바르지 않습니다.</summary>

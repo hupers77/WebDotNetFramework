@@ -17,6 +17,7 @@ namespace Portal.Web.Controllers;
 /// 프로그램 권한을 확인한 뒤 묶음의 기록 단위 권한(<c>FW.USP_FILE_GROUP_ACCESS_GET</c>)을 한 번 더 본다:
 /// 업무 기록 묶음은 업무 저장소가 등록한 <see cref="IFileGroupAccessPolicy"/>가 판단한다.
 /// 볼 수 없는 묶음(볼 수 없는 게시글·비밀글·업무 기록의 첨부, 남의 임시 묶음)은 없는 것처럼 404이고,
+/// 업무 기록이 수정할 수 없는 상태(<see cref="IFileGroupAccessPolicy.CanEditAsync"/>)면 더하거나 지울 수 없고,
 /// 남이 만든 묶음에 파일을 더하거나 남이 올린 파일을 지우려면 UPDATE가 있어야 한다(CREATE만 있으면 자기 것만).
 /// </summary>
 [ProgramFromData]
@@ -51,7 +52,7 @@ public sealed class FileController(FileService files, CurrentPermissions permiss
         {
             // 남의 묶음(남의 게시글 첨부 등)에 파일을 더하려면 UPDATE가 있어야 한다
             var manager = await CanAsync(programId, FuncCodes.Update);
-            var access = await DemandViewAsync(groupId, manager);
+            var access = await DemandEditAsync(groupId, manager);
             if (!manager && access.OwnerYn != "Y")
             {
                 throw new PermissionDeniedException(programId, FuncCodes.Update);
@@ -163,7 +164,7 @@ public sealed class FileController(FileService files, CurrentPermissions permiss
         var file = await files.GetAsync(request.FileId, HttpContext.RequestAborted) ?? throw new BizException(MessageKeys.NotFound);
         await DemandAnyFuncAsync(file.ProgramId, FuncCodes.Create, FuncCodes.Update);
         var manager = await CanAsync(file.ProgramId, FuncCodes.Update);
-        var access = await DemandViewAsync(file.FileGroupId, manager);
+        var access = await DemandEditAsync(file.FileGroupId, manager);
         if (!manager && access.OwnerYn != "Y" && !string.Equals(file.RegId, CurrentUserId, StringComparison.OrdinalIgnoreCase))
         {
             throw new PermissionDeniedException(file.ProgramId, FuncCodes.Update);
@@ -182,6 +183,15 @@ public sealed class FileController(FileService files, CurrentPermissions permiss
         await files.GetAccessAsync(fileGroupId, manager, HttpContext.RequestAborted) is { ViewYn: "Y" } access
             ? access
             : throw new BizException(MessageKeys.NotFound);
+
+    /// <summary>첨부를 더하거나 지울 묶음의 권한. 볼 수 없으면 NOT_FOUND, 볼 수 있지만 고칠 수 없는 상태의 기록이면 안내 문구.</summary>
+    private async Task<FileGroupAccessDto> DemandEditAsync(long fileGroupId, bool manager) =>
+        await files.GetEditAccessAsync(fileGroupId, manager, HttpContext.RequestAborted) switch
+        {
+            { ViewYn: "Y", EditYn: "Y" } access => access,
+            { ViewYn: "Y" } => throw new BizException(FileMessageKeys.RecordLocked),
+            _ => throw new BizException(MessageKeys.NotFound),
+        };
 
     private string? CurrentUserId => HttpContext.Features.Get<Portal.Framework.Web.Context.PortalUserFeature>()?.User.UserId;
 }

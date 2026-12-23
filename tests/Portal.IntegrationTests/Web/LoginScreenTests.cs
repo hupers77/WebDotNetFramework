@@ -64,6 +64,23 @@ public sealed class LoginScreenTests : IClassFixture<PortalWebFactory>
         Assert.DoesNotContain("expires", cookie, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task 로그인된브라우저에서_다시로그인하면_앞세션을_서버에서끝낸다()
+    {
+        var before = _web.Sp.Calls.Count(c => c.SpName == AuthSp.Logout);
+        var old = _web.SignIn("hong", ["DSH_HOME:READ"]);
+
+        var failed = await PostLoginAsync("hong", "wrong", null, old);
+        Assert.Null(SetCookie(failed, SessionCookie.Name));
+        Assert.Equal(before, _web.Sp.Calls.Count(c => c.SpName == AuthSp.Logout)); // 실패하면 앞 세션은 그대로
+
+        var response = await PostLoginAsync("hong", Password, null, old);
+
+        Assert.NotNull(SetCookie(response, SessionCookie.Name));
+        Assert.Equal(before + 1, _web.Sp.Calls.Count(c => c.SpName == AuthSp.Logout));
+        Assert.Equal(SessionToken.Hash(old), _web.Sp.LastCall(AuthSp.Logout).Parameters["P_SESSION_HASH"]);
+    }
+
     [Theory]
     [InlineData("https://evil.example/")]
     [InlineData("//evil.example/")]
@@ -134,9 +151,9 @@ public sealed class LoginScreenTests : IClassFixture<PortalWebFactory>
         Assert.Equal("\"cache\"", string.Join(",", response.Headers.GetValues("Clear-Site-Data")));
     }
 
-    private async Task<HttpResponseMessage> PostLoginAsync(string userId, string password, string? returnUrl)
+    private async Task<HttpResponseMessage> PostLoginAsync(string userId, string password, string? returnUrl, string? sessionToken = null)
     {
-        var (csrf, cookie) = await GetCsrfAsync(_web.NewClient(), "/Account/Login");
+        var (csrf, cookie) = await GetCsrfAsync(_web.NewClient(sessionToken), sessionToken is null ? "/Account/Login" : "/");
         using var request = new HttpRequestMessage(HttpMethod.Post, "/Account/Login")
         {
             Content = new FormUrlEncodedContent(
@@ -147,7 +164,7 @@ public sealed class LoginScreenTests : IClassFixture<PortalWebFactory>
                 new("ReturnUrl", returnUrl),
             ]),
         };
-        return await _web.NewClient(otherCookie: cookie).SendAsync(request, Ct);
+        return await _web.NewClient(sessionToken, cookie).SendAsync(request, Ct);
     }
 
     private static AuthUser User(string userId, string pwdChgReqYn) => new()

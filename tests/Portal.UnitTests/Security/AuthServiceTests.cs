@@ -107,7 +107,8 @@ public sealed class AuthServiceTests
     }
 
     [Theory]
-    [InlineData("LOCKED", AuthMessageKeys.Locked, LoginResultCodes.FailLocked)]
+    [InlineData("LOCKED", MessageKeys.LoginFailed, // 비밀번호가 맞았는지 드러나지 않게
+        LoginResultCodes.FailLocked)]
     [InlineData("EXPIRED", AuthMessageKeys.Expired, LoginResultCodes.FailExpired)]
     public async Task 비밀번호가맞아도_사용불가계정은거부(string stat, string messageKey, string resultCd)
     {
@@ -445,6 +446,72 @@ public sealed class AuthServiceTests
         var result = await Service.VerifyMfaAsync(new MfaVerifyRequest(new MfaTicket("hong", null), "123456", null));
 
         Assert.Equal(AuthMessageKeys.MfaExpired, result.MessageKey);
+        Assert.DoesNotContain(_sp.Calls, c => c.SpName == AuthSp.LoginSuccess);
+    }
+
+    private async Task<MfaTicket> LoginTicketAsync(string? userAgent = "Edge") =>
+        new("hong", null, (await Service.LoginAsync(new LoginRequest("hong", Pwd, userAgent))).MfaStamp);
+
+    [Fact]
+    public async Task 대기표는_받은브라우저에서_로그인이끝나기전까지만_쓸수있다()
+    {
+        _time.SetUtcNow(Now);
+        _config.Set(ConfigKeys.AuthPartnerMfa, "Y");
+        var secret = Totp.NewSecret();
+        var user = MfaUser(secret);
+        Given(user);
+        var code = Totp.Code(secret, Totp.StepOf(Now));
+        var ticket = await LoginTicketAsync();
+        Assert.False(string.IsNullOrEmpty(ticket.Stamp));
+
+        Assert.Equal(AuthMessageKeys.MfaExpired, (await Service.VerifyMfaAsync(new MfaVerifyRequest(ticket, code, "Chrome"))).MessageKey);
+        _user.ClientIp = "10.9.9.9";
+        Assert.Equal(AuthMessageKeys.MfaExpired, (await Service.VerifyMfaAsync(new MfaVerifyRequest(ticket, code, "Edge"))).MessageKey);
+        _user.ClientIp = "10.1.2.3";
+        Assert.True((await Service.VerifyMfaAsync(new MfaVerifyRequest(ticket, code, "Edge"))).Succeeded);
+
+        user.LastLoginDt = Now.UtcDateTime; // 로그인이 끝나면 SP가 적는 값
+        Assert.Equal(AuthMessageKeys.MfaExpired, (await Service.VerifyMfaAsync(new MfaVerifyRequest(ticket, code, "Edge"))).MessageKey);
+        Assert.Equal(AuthMessageKeys.MfaExpired, (await Service.SendMfaEmailAsync(ticket, "Edge")).MessageKey);
+    }
+
+    [Theory]
+    [InlineData("Y", "Y", "Y", true)]
+    [InlineData("Y", "N", "Y", false)] // 메일을 보내지 않는 서버
+    [InlineData("N", "Y", "Y", false)] // 설정 끔
+    [InlineData("Y", "Y", "N", false)] // 이메일 없음
+    public async Task 인증앱첫등록은_메일을쓰는서버에서_이메일확인을거친다(string enrollEmail, string mail, string hasEmail, bool required)
+    {
+        _time.SetUtcNow(Now);
+        var user = MfaUser();
+        user.HasEmail = hasEmail;
+        _config.Set(ConfigKeys.AuthPartnerMfa, "Y").Set(ConfigKeys.AuthPartnerEmailOtp, "N").Set(ConfigKeys.AuthMfaEnrollEmail, enrollEmail).Set(ConfigKeys.MailEnabled, mail);
+        Given(user);
+        var secret = Totp.NewSecret();
+        var ticket = new MfaTicket("hong", secret);
+        var code = Totp.Code(secret, Totp.StepOf(Now));
+
+        Assert.Equal(new MfaEmailOptions(CanLogin: false, required), await Service.GetMfaEmailOptionsAsync(ticket));
+        Assert.Equal(!required, (await Service.VerifyMfaAsync(new MfaVerifyRequest(ticket, code, null))).Succeeded);
+        Assert.True((await Service.VerifyMfaAsync(new MfaVerifyRequest(ticket with { EmailVerified = true }, code, null))).Succeeded);
+    }
+
+    [Fact]
+    public async Task 등록전이메일확인_로그인은안되고_등록으로만이어진다()
+    {
+        var user = MfaUser();
+        user.HasEmail = "Y";
+        _config.Set(ConfigKeys.AuthPartnerMfa, "Y").Set(ConfigKeys.AuthPartnerEmailOtp, "N").Set(ConfigKeys.MailEnabled, "Y");
+        Given(user);
+        _sp.Returns(AuthSp.OtpVerify, new OtpVerified { MatchYn = "Y" });
+
+        var login = await Service.VerifyMfaAsync(new MfaVerifyRequest(Ticket, "123456", null, Email: true));
+        var enroll = await Service.VerifyMfaAsync(new MfaVerifyRequest(Ticket, "123456", null, Email: true, Enroll: true));
+
+        Assert.False(login.Succeeded);
+        Assert.False(login.EnrollConfirmed);
+        Assert.False(enroll.Succeeded);
+        Assert.True(enroll.EnrollConfirmed);
         Assert.DoesNotContain(_sp.Calls, c => c.SpName == AuthSp.LoginSuccess);
     }
 
