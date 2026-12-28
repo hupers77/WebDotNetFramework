@@ -151,8 +151,8 @@ Oct 21, 2026 · @사랑나무아빠
 | `AUTH.PARTNER_MFA` | Y | BOOL | N | 협력사 2단계 인증 |
 | `AUTH.ADMIN_MFA` | Y | BOOL | N | 관리자 역할 2단계 인증 |
 | `AUTH.SYSTEM_LOGIN_IDS` | sysadmin | STRING | N | 화면 로그인을 허용하는 시스템 유형 계정 ID (쉼표로 구분, 비우면 모두 거부) |
-| `AUTH.AD_MFA` | Y | BOOL | N | AD(외부 검증기)로 로그인한 사용자의 2단계 인증 (관리자 역할은 `AUTH.ADMIN_MFA`가 따로 적용) |
-| `AUTH.SSO_MFA` | Y | BOOL | N | SSO(Entra ID 등)로 로그인한 사용자의 포털 2단계 인증. SSO에서 2단계 인증을 강제할 때만 N (관리자 역할은 `AUTH.ADMIN_MFA`가 따로 적용) |
+| `AUTH.AD_MFA` | Y | BOOL | N | AD(외부 검증기) 로그인의 2단계 인증. Y: 사용, N: 생략. 관리자는 `AUTH.ADMIN_MFA`가 Y면 N이어도 사용 |
+| `AUTH.SSO_MFA` | Y | BOOL | N | SSO 로그인 후 포털 2단계 인증. Y: 사용, N: 생략(Entra ID 등에서 이미 강제할 때만). 관리자는 `AUTH.ADMIN_MFA`가 Y면 N이어도 사용 |
 | `AUTH.FORM_LOGIN` | ALL | STRING | N | ID/PW 로그인 범위. ALL: 모두, SYSTEM_ONLY: AUTH.SYSTEM_LOGIN_IDS의 계정만(나머지는 SSO). SYSTEM_ONLY로 바꾸기 전에 SSO 로그인과 비상용 계정 로그인을 먼저 확인 |
 | `AUTH.PARTNER_LOGIN` | Y | BOOL | N | 협력사 전용 로그인 화면 사용. N은 화면만 닫으며 협력사 계정은 일반 로그인 화면으로 들어올 수 있음(완전히 막으려면 AUTH.FORM_LOGIN = SYSTEM_ONLY) |
 | `AUTH.PARTNER_EMAIL_OTP` | Y | BOOL | N | 협력사 2단계 인증에 이메일 인증번호 허용 |

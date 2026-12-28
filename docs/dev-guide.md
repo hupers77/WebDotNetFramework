@@ -228,7 +228,7 @@ Microsoft .NET 기본 명명 규칙을 따르고, 여기서 정한 규칙은 `.e
 - 문구 묶음은 비동기로 읽으므로 `fw.t`는 `await fw.ready` 이후에 씁니다. 짧은 안내는 `fw.notify(문구)`를 씁니다(셸 하단 안내 영역, 스크린리더가 읽음).
 - 사용자 데이터는 `textContent` 또는 그리드 컴포넌트로만 넣고 `innerHTML`에 직접 넣지 않습니다.
 - 메시지는 `fw.t('MSG.SAVED')`, 확인창은 `await fw.dialog.confirm(fw.t('CNF.SAVE'))`, 사유 같은 입력은 `await fw.dialog.prompt(문구, { label })`(취소하면 `null`)를 씁니다(브라우저 `confirm()`·`prompt()` 금지). 날짜·숫자 표시용 `fw.format`은 조회형 화면 작업에서 추가합니다.
-- 편집 그리드는 `fw-grid.js`의 `Grid`를 씁니다. 컬럼에 `required`, `maxLength`, `pattern`을 주면 `validate()`가 서버와 같은 메시지 키로 검사하고 오류 칸으로 이동합니다. 여러 행 저장은 `getChanges()`(I/U/D 행)를 보내 TVP 일괄 저장 SP로 처리합니다. 행마다 요청을 보내지 않습니다. 저장하지 않은 변경이 있으면(`hasChanges()`) 다른 항목으로 옮기기 전에 `CNF.LEAVE`로 확인합니다. 행마다 칸 종류가 다르면 `type`·`required`·`placeholder`에 `(row) => 값` 함수를 주고(예: 설정 관리의 형식별 값 칸), 읽기 전용 칸의 표시는 `format`, 행별 버튼은 `type: 'button'`으로 그립니다. 행 추가·삭제가 없는 수정 전용 그리드는 `selectable: false`로 선택 칸을 뺍니다. 서버의 UTC 일시는 `fw.format.dateTime()`으로 보여 줍니다.
+- 편집 그리드는 `fw-grid.js`의 `Grid`를 씁니다. 컬럼에 `required`, `maxLength`, `pattern`을 주면 `validate()`가 서버와 같은 메시지 키로 검사하고 오류 칸으로 이동합니다. 여러 행 저장은 `getChanges()`(I/U/D 행)를 보내 TVP 일괄 저장 SP로 처리합니다. 행마다 요청을 보내지 않습니다. 저장하지 않은 변경이 있으면(`hasChanges()`) 다른 항목으로 옮기기 전에 `CNF.LEAVE`로 확인합니다. 행마다 칸 종류가 다르면 `type`·`required`·`placeholder`에 `(row) => 값` 함수를 주고(예: 설정 관리의 형식별 값 칸), 읽기 전용 칸의 표시는 `format`, 행별 버튼은 `type: 'button'`으로 그립니다. 설명처럼 긴 글 칸은 `wrap: true`로 줄바꿈합니다(기본은 한 줄이라 표가 옆으로 넓어집니다). 행 추가·삭제가 없는 수정 전용 그리드는 `selectable: false`로 선택 칸을 뺍니다. 서버의 UTC 일시는 `fw.format.dateTime()`으로 보여 줍니다.
 - 첨부는 `fw-file.js`의 `FileBox`를 씁니다(3장 "첨부 파일"). 파일 올리기는 `fw.upload()`, 크기 표시는 `fw.format.fileSize()`입니다. 첨부 API를 화면에서 직접 부르지 않습니다.
 
 **웹 접근성 (KWCAG 2.2 기준, 공통 컴포넌트가 기본 지원)**

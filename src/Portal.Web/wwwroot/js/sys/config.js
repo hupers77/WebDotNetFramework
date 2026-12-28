@@ -21,7 +21,7 @@ const grid = new Grid($('#config-grid'), {
     columns: [
         { field: 'categoryCd', header: fw.t('LBL.CATEGORY'), readonly: true, width: '7rem' },
         { field: 'configKey', header: fw.t('LBL.CONFIG_KEY'), readonly: true, width: '14rem' },
-        { field: 'description', header: fw.t('LBL.DESCRIPTION'), readonly: true },
+        { field: 'description', header: fw.t('LBL.DESCRIPTION'), readonly: true, wrap: true },
         {
             field: 'configVal',
             header: fw.t('LBL.CONFIG_VAL'),

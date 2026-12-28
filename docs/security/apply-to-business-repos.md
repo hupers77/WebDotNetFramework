@@ -531,7 +531,7 @@ public sealed class EntraLoginMethod(IConfiguration configuration) : ILoginMetho
 
 ### 13-3. 알아 둘 동작
 
-- 2단계 인증: `AUTH.SSO_MFA`(기본 Y)면 포털 코드도 입력합니다. Entra에서 이미 다단계 인증을 강제하고 있을 때만 N으로 바꿉니다. 관리자 역할은 이 값과 상관없이 `AUTH.ADMIN_MFA`를 따릅니다.
+- 2단계 인증: `AUTH.SSO_MFA`(기본 Y)면 포털 코드도 입력합니다. Entra에서 이미 다단계 인증을 강제하고 있을 때만 N으로 바꿉니다. 관리자 역할은 `AUTH.SSO_MFA`와 `AUTH.ADMIN_MFA` 중 하나라도 Y면 코드를 입력합니다(`AUTH.SSO_MFA`가 N이어도 `AUTH.ADMIN_MFA`가 Y면 입력).
 - 시스템 유형 계정(`sysadmin` 등)은 `AUTH.SYSTEM_LOGIN_IDS`에 있어도 SSO로 들어올 수 없습니다. 비상용으로 ID/PW 로그인을 씁니다.
 - 거절되면 로그인 화면에 사유를 보여 줍니다. ID/PW 로그인과 달리 잠긴 계정이라는 것도 알려 줍니다(본인 확인이 끝난 뒤라서).
 - **Entra에서 계정을 막아도 이미 열린 포털 세션은 바로 끝나지 않습니다.** 길면 `SESSION.MAX_HOURS`(기본 12시간)까지 갑니다. 퇴사 처리는 포털 계정도 함께 잠가 주세요(잠그면 다음 요청에서 끝남).
