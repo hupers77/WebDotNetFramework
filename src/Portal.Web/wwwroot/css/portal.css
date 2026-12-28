@@ -341,6 +341,7 @@ td.warn::before, dd.warn::before { content: "⚠ "; }
 .fw-grid input[aria-invalid="true"] { border-color: var(--fw-error); outline: 2px solid var(--fw-error); }
 .fw-grid .col-select, .fw-grid .col-state { width: 1%; }
 .fw-grid .cell-state { color: var(--fw-muted); font-size: .8rem; }
+.fw-grid td.cell-wrap { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; min-width: 20rem; }
 .fw-grid tr.row-I { background: color-mix(in srgb, var(--fw-current) 60%, transparent); }
 .fw-grid tr.row-U .cell-state { color: var(--fw-notice); font-weight: 600; }
 .fw-grid tr.row-D { color: var(--fw-muted); }
