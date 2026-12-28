@@ -18,6 +18,7 @@ public sealed record LoginRequest(string UserId, string Password, string? UserAg
 /// <param name="MfaEnrolled">인증 앱을 이미 등록했는지. false면 등록부터 한다.</param>
 /// <param name="MfaStamp">대기표에 담을 표시 (<see cref="Mfa.MfaTicket.Stamp"/>).</param>
 /// <param name="EnrollConfirmed">이메일 본인 확인이 끝나 인증 앱 등록 화면으로 넘어갈 차례다 (세션은 아직 없다).</param>
+/// <param name="AuthMethod">2단계 인증이 필요할 때 대기표에 담을 로그인 방식 (<see cref="AuthMethods"/>).</param>
 public sealed record LoginResult(
     bool Succeeded,
     string? MessageKey,
@@ -28,7 +29,8 @@ public sealed record LoginResult(
     bool MfaRequired = false,
     bool MfaEnrolled = false,
     string? MfaStamp = null,
-    bool EnrollConfirmed = false)
+    bool EnrollConfirmed = false,
+    string AuthMethod = AuthMethods.Form)
 {
     internal static LoginResult Fail(string messageKey) => new(false, messageKey);
 }
@@ -106,7 +108,7 @@ public sealed class SessionUser
     /// <summary>종료 사유 (살아 있는 세션이면 null).</summary>
     public string? EndReasonCd { get; set; }
 
-    /// <summary>로그인 방식 (FORM/FORM_MFA/AD/AD_MFA).</summary>
+    /// <summary>로그인 방식 (FORM/FORM_MFA/AD/AD_MFA/SSO/SSO_MFA).</summary>
     public string? AuthMethodCd { get; set; }
 
     /// <summary>토큰 교체 시점이 됐는지 (<c>SESSION.ROTATE_MINUTES</c>). Y면 화면 서버가 새 토큰을 발급한다.</summary>

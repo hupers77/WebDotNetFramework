@@ -127,6 +127,20 @@ public static class AuthMethods
 
     /// <summary>외부 검증기(AD) + 2단계 인증.</summary>
     public const string AdMfa = "AD_MFA";
+
+    /// <summary>외부에서 본인 확인이 끝난 로그인 (Entra ID 등 SSO, 포털은 비밀번호를 받지 않음).</summary>
+    public const string Sso = "SSO";
+
+    /// <summary>SSO + 2단계 인증.</summary>
+    public const string SsoMfa = "SSO_MFA";
+
+    /// <summary>2단계 인증을 마친 뒤의 방식 코드 (FORM → FORM_MFA, AD → AD_MFA, SSO → SSO_MFA).</summary>
+    internal static string WithMfa(string method) => method switch
+    {
+        Ad => AdMfa,
+        Sso => SsoMfa,
+        _ => FormMfa,
+    };
 }
 
 /// <summary>인증 SP 이름.</summary>

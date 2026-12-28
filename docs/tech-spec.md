@@ -1,6 +1,6 @@
 # 기술 스펙 (버전 표기)
 
-기준 시점: 2026-12-23, 프레임워크 **`fw-v1.20.1`** (보안 점검 skill 보강; `fw-v1.10.0`~`fw-v1.20.0`은 1장 표; `fw-v1.9.0`은 .NET 10으로 되돌림; 직전 `fw-v1.8.0`은 .NET 11 전환(철회); 직전 `fw-v1.7.0`은 샘플 디자인 프로필 3종과 Noto Sans KR 웹 글꼴 추가; 직전 `fw-v1.6.0`은 설치 시 고르는 디자인 프로필; 직전 `fw-v1.5.0`은 메일 보내는 사람 지정; 직전 `fw-v1.4.0`은 AD 로그인 확장 지점; 직전 `fw-v1.3.0`은 표준 화면 6종 추가; 직전 `fw-v1.2.1`은 PR #66 보안 패치, PR #67 문서·도구, PR #68 통합 테스트 정리). 이 문서는 프레임워크가 쓰는 플랫폼·도구·패키지의 **실제 버전**을 한곳에 적은 것입니다. 업무 저장소(프레임워크에서 시작한 저장소)는 프레임워크를 병합할 때 이 문서를 보고 개발 PC·빌드 서버·운영 서버의 버전을 맞춥니다.
+기준 시점: 2026-12-28, 프레임워크 **`fw-v1.21.0`** (SSO 연동 확장 지점; `fw-v1.10.0`~`fw-v1.20.1`은 1장 표; `fw-v1.9.0`은 .NET 10으로 되돌림; 직전 `fw-v1.8.0`은 .NET 11 전환(철회); 직전 `fw-v1.7.0`은 샘플 디자인 프로필 3종과 Noto Sans KR 웹 글꼴 추가; 직전 `fw-v1.6.0`은 설치 시 고르는 디자인 프로필; 직전 `fw-v1.5.0`은 메일 보내는 사람 지정; 직전 `fw-v1.4.0`은 AD 로그인 확장 지점; 직전 `fw-v1.3.0`은 표준 화면 6종 추가; 직전 `fw-v1.2.1`은 PR #66 보안 패치, PR #67 문서·도구, PR #68 통합 테스트 정리). 이 문서는 프레임워크가 쓰는 플랫폼·도구·패키지의 **실제 버전**을 한곳에 적은 것입니다. 업무 저장소(프레임워크에서 시작한 저장소)는 프레임워크를 병합할 때 이 문서를 보고 개발 PC·빌드 서버·운영 서버의 버전을 맞춥니다.
 
 설계 배경과 선택 이유는 [설계서](framework-design.md) 1·2장에 있습니다. 설계서와 이 문서의 버전이 다르면 **이 문서가 현재 상태**입니다.
 
@@ -8,8 +8,8 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 현재 버전 | `fw-v1.20.1` (태그는 사용자가 붙임) |
-| 어셈블리 버전 | `Directory.Build.props`의 `<Version>` = `1.20.1`. 서버 자신(localhost)에서 `/health`를 부르면 이 값이 보입니다 |
+| 현재 버전 | `fw-v1.21.0` (태그는 사용자가 붙임) |
+| 어셈블리 버전 | `Directory.Build.props`의 `<Version>` = `1.21.0`. 서버 자신(localhost)에서 `/health`를 부르면 이 값이 보입니다 |
 | 버전 규칙 | `fw-v주.부.수`. 버그·보안 수정과 문서는 `수`, 기능 추가(업무 코드 수정 불필요)는 `부`, 깨지는 변경(SP 파라미터·결과, 공통 JS API, 설정 키 이름)은 `주` ([04-new-business-repo.md](handover/04-new-business-repo.md) 2장) |
 | 변경 기록 | [README 작업 기록](../README.md#작업-기록) |
 
@@ -19,7 +19,8 @@
 | `fw-v1.1.0` | `cd5a01d` | 2026-10-30 | 화면 디자인 개편, 게시판 서식 편집기·본문 사진, 차트 위젯 |
 | `fw-v1.2.0` | `491a95f` | 2026-10-31 | 보안 점검과 취약점 패치, .NET 10.0.14 (PR #66), 반영 안내·점검 skill·기술 스펙 (PR #67) |
 | `fw-v1.2.1` | `5248831` | 2026-10-31 | 쪽 나눔 없는 목록 조회, 레포트 요청 삭제 시각, 경로 시드 누락, 통합 테스트 정리 (PR #68). 태그가 가리키는 커밋의 어셈블리 버전은 아직 1.2.0이고, 1.2.1은 이 표기 정리 PR부터 |
-| `fw-v1.20.1` | (병합 후 태그) | 2026-12-23 | 보안 점검 skill `web-security-audit` 보강: 업무 저장소 점검 순서, 권한·세션 전수 점검표, 회고 기록, 대상 목록 스크립트 `Get-SecurityInventory.ps1`. 실행 코드와 DB는 `fw-v1.20.0`과 같음 |
+| `fw-v1.21.0` | (병합 후 태그) | 2026-12-28 | SSO(Entra ID 등) 연동 확장 지점: `IExternalSignIn`, 로그인 방식 `SSO`·`SSO_MFA`, 설정 `AUTH.SSO_MFA`, 2단계 인증 대기표 쿠키 `SameSite=Lax`, OIDC 패키지 허용. DB 재배포(SP 2개, 시드 05) |
+| `fw-v1.20.1` | `bdc2af1` | 2026-12-23 | 보안 점검 skill `web-security-audit` 보강: 업무 저장소 점검 순서, 권한·세션 전수 점검표, 회고 기록, 대상 목록 스크립트 `Get-SecurityInventory.ps1`. 실행 코드와 DB는 `fw-v1.20.0`과 같음 |
 | `fw-v1.20.0` | `3b10538` | 2026-12-23 | SP 보안 규칙 테스트(`SpSecurityRuleTests`, 규칙 8개)와 역할 부여 표 테스트. 실행 코드와 DB는 `fw-v1.19.0`과 같음 |
 | `fw-v1.19.0` | `6e6dff0` | 2026-12-23 | 권한·세션 종합 점검 2차 조치: 위임·부서·회사 데이터 범위, 2단계 인증 대기표 묶기와 첫 등록 이메일 확인(`AUTH.MFA_ENROLL_EMAIL`), 외부 API 토큰의 비밀값 버전(`sv`), 첨부 `EDIT_YN`과 임시 첨부 한도(`FILE.TEMP_MAX_COUNT`·`FILE.TEMP_MAX_MB`), 보안 설정은 시스템 관리자 전용. DB 재배포(색인 1개, 함수 2개, SP 13개, 시드 05·08) |
 | `fw-v1.18.0` | `80fe6eb` | 2026-12-23 | 권한·세션 종합 점검 1차 조치: 권한 주기 공통 검사(함수 3개), 설정 `SESSION.MAX_HOURS`(기본 12), 옛 세션 토큰 재사용 감지(표 `TB_USER_SESSION_OLD`), 서버 주소 변경 시 비밀값 재입력. DB 재배포(표 1개, 함수 3개, SP 12개, 시드 05·08) |
@@ -85,6 +86,8 @@ Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSSQL16.*\Setup'
 | DocumentFormat.OpenXml | 3.5.1 | MIT | 엑셀 올리기·내려받기 | 예 |
 | Microsoft.Extensions.Hosting.WindowsServices | 10.0.16 | MIT | Portal.Worker Windows 서비스 | 예 |
 | System.DirectoryServices.Protocols | 10.0.16 | MIT | LDAP 조회 모듈(선택 사용) | 예 |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.16 | MIT | 업무 저장소의 SSO(Entra ID, OIDC) 연동. 프레임워크 프로젝트는 참조하지 않음 | 아니요(업무 저장소가 참조하면 예) |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | 위 패키지의 전이 의존성 보안 패치 고정(GHSA-jhxf-6qff-p2jg) | 아니요(업무 저장소가 참조하면 예) |
 | System.Security.Cryptography.Pkcs | 10.0.16 | MIT | SqlClient 전이 의존성 보안 패치 고정 | 예 |
 | QRCoder | 1.6.0 | MIT | 2단계 인증 QR (의존성 없는 마지막 판) | 예 |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | 웹 통합 테스트 | 아니요 |

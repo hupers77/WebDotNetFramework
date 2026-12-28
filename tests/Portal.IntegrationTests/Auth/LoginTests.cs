@@ -313,6 +313,12 @@ public sealed class LoginTests(DbFixture fixture)
         Assert.Equal(LoginResultCodes.Maintenance, (await auth.CheckSessionAsync(user.SessionToken)).EndReasonCd);
         Assert.Equal("it.padmin", (await auth.CheckSessionAsync(admin.SessionToken)).User!.UserId);
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_USER_SESSION WHERE USER_ID = 'it.hong' AND END_REASON_CD = 'MAINTENANCE'"));
+
+        // 새 로그인도 안내와 함께 거절하고, 로그는 남기되 실패 횟수에는 넣지 않는다 (fw-v1.21.0: SP가 이 코드를 거부해 오류가 나던 결함)
+        var denied = await NewAuth(db, PasswordOnly().Set("SYS.MAINTENANCE_MODE", "Y")).LoginAsync(Req("it.hong"));
+        Assert.Equal(AuthMessageKeys.Maintenance, denied.MessageKey);
+        Assert.Equal(LoginResultCodes.Maintenance, await LastLoginResultAsync(db, "it.hong"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT LOGIN_FAIL_CNT FROM FW.TB_USER WHERE USER_ID = 'it.hong'"));
     }
 
     [Theory]

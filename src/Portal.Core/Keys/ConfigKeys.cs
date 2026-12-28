@@ -18,6 +18,9 @@ public static class ConfigKeys
     /// <summary>AD(외부 검증기)로 로그인한 사용자의 2단계 인증 (관리자 역할은 <c>AUTH.ADMIN_MFA</c>가 따로 적용).</summary>
     public const string AuthAdMfa = "AUTH.AD_MFA";
 
+    /// <summary>SSO(<c>IExternalSignIn</c>)로 로그인한 사용자의 2단계 인증 (관리자 역할은 <c>AUTH.ADMIN_MFA</c>가 따로 적용). N일 때만 끈다.</summary>
+    public const string AuthSsoMfa = "AUTH.SSO_MFA";
+
     /// <summary>관리자 역할 2단계 인증.</summary>
     public const string AuthAdminMfa = "AUTH.ADMIN_MFA";
 

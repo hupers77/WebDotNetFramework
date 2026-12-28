@@ -37,6 +37,23 @@ public sealed partial class SourceRuleTests
         Assert.True(violations.Count == 0, $"{reason}\n{string.Join("\n", violations)}");
     }
 
+    /// <summary>비밀번호 없이 세션을 발급하는 확장 지점은 근거를 적은 파일에서만 부른다 (넘긴 사용자 ID를 그대로 믿기 때문).</summary>
+    [Fact]
+    public void 외부로그인완료는_근거주석이있는파일에서만_부른다()
+    {
+        var home = Path.Combine("src", "Portal.Framework.Web") + Path.DirectorySeparatorChar;
+        var violations = Directory.GetFiles(RepoPaths.Src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !IsGenerated(f) && !Path.GetRelativePath(RepoPaths.Root, f).StartsWith(home, StringComparison.Ordinal))
+            .Select(f => (File: f, Text: File.ReadAllText(f)))
+            .Where(x => Regex.IsMatch(x.Text, @"^(?![ \t]*//).*\bIExternalSignIn\b", RegexOptions.CultureInvariant | RegexOptions.Multiline)
+                && !Regex.IsMatch(x.Text, @"SECURITY-OK\(external-signin\):[ \t]*\S", RegexOptions.CultureInvariant))
+            .Select(x => Path.GetRelativePath(RepoPaths.Root, x.File))
+            .ToList();
+
+        Assert.True(violations.Count == 0,
+            $"IExternalSignIn을 부르는 파일에는 사용자 ID를 어디서 확인했는지 'SECURITY-OK(external-signin): 근거' 주석이 필요합니다\n{string.Join("\n", violations)}");
+    }
+
     private static bool IsGenerated(string path) =>
         path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
         || path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)

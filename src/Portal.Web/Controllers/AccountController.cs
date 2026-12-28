@@ -29,6 +29,7 @@ public sealed class AccountController(
     UserLanguageService languages,
     PartnerJoinService joins,
     MfaTicketProtector tickets,
+    LoginCompletion completion,
     IPortalConfig config,
     IPortalLocalizer localizer,
     LoginCrypto loginCrypto) : PortalController
@@ -37,10 +38,10 @@ public sealed class AccountController(
     private static readonly string[] ReasonKeys =
         [AuthMessageKeys.SessionExpired, AuthMessageKeys.SessionKicked, AuthMessageKeys.Expired, MessageKeys.LoginRequired, AuthMessageKeys.MfaExpired,
          AuthMessageKeys.SessionPasswordChanged, AuthMessageKeys.SessionMfaRequired, AuthMessageKeys.Maintenance,
-         AuthMessageKeys.SessionHijack];
+         AuthMessageKeys.SessionHijack, AuthMessageKeys.Locked, AuthMessageKeys.IpDenied, AuthMessageKeys.ConcurrentDenied];
 
-    /// <summary>2단계 인증 대기표 쿠키. 코드 입력 화면에만 쓰므로 SameSite=Strict.</summary>
-    internal const string MfaCookie = "__Host-portal-mfa";
+    /// <summary>2단계 인증 대기표 쿠키 이름.</summary>
+    internal const string MfaCookie = MfaTicketCookie.Name;
 
     /// <summary>로그인 화면.</summary>
     [HttpGet]
@@ -99,11 +100,9 @@ public sealed class AccountController(
                 new LoginRequest(form.UserId.Trim(), form.Password, Request.Headers[HeaderNames.UserAgent].ToString(), partnerPage),
                 HttpContext.RequestAborted);
 
-        if (result is { MfaRequired: true, UserId: { } userId })
+        if (result.MfaRequired)
         {
-            // 처음 등록하는 계정은 새 비밀키를 대기표에만 담는다 (코드를 확인해야 DB에 저장)
-            WriteTicket(new MfaTicket(userId, result.MfaEnrolled ? null : Totp.NewSecret(), result.MfaStamp));
-            return RedirectToAction(nameof(Mfa), new { returnUrl = SafeReturnUrl(form.ReturnUrl) });
+            return completion.StartMfa(HttpContext, result, form.ReturnUrl);
         }
 
         return await SignedInAsync(result, form.UserId, form.ReturnUrl, partnerPage);
@@ -113,7 +112,7 @@ public sealed class AccountController(
     [HttpGet]
     public async Task<IActionResult> Mfa(string? returnUrl)
     {
-        var ticket = tickets.Unprotect(Request.Cookies[MfaCookie]);
+        var ticket = MfaTicketCookie.Read(Request, tickets);
         return ticket is null
             ? LocalRedirect(PortalSessionHandler.LoginPath + QueryString.Create("reason", AuthMessageKeys.MfaExpired))
             : View(await MfaModelAsync(ticket, returnUrl, null));
@@ -126,7 +125,7 @@ public sealed class AccountController(
     [HttpPost, EnableRateLimiting(PortalWebExtensions.LoginRateLimitPolicy)]
     public async Task<IActionResult> MfaEmail([FromForm] MfaForm form)
     {
-        var ticket = tickets.Unprotect(Request.Cookies[MfaCookie]);
+        var ticket = MfaTicketCookie.Read(Request, tickets);
         if (ticket is null)
         {
             return View(nameof(Login), new LoginViewModel(null, form.ReturnUrl, AuthMessageKeys.MfaExpired));
@@ -135,7 +134,7 @@ public sealed class AccountController(
         var sent = await auth.SendMfaEmailAsync(ticket, Request.Headers[HeaderNames.UserAgent].ToString(), HttpContext.RequestAborted);
         if (!sent.Sent && sent.MessageKey == AuthMessageKeys.MfaExpired)
         {
-            Response.Cookies.Delete(MfaCookie, TicketCookieOptions());
+            MfaTicketCookie.Delete(Response);
             return View(nameof(Login), new LoginViewModel(null, form.ReturnUrl, AuthMessageKeys.MfaExpired));
         }
 
@@ -150,7 +149,7 @@ public sealed class AccountController(
     [HttpPost, ActionName(nameof(Mfa)), EnableRateLimiting(PortalWebExtensions.LoginRateLimitPolicy)]
     public async Task<IActionResult> MfaVerify([FromForm] MfaForm form)
     {
-        var ticket = tickets.Unprotect(Request.Cookies[MfaCookie]);
+        var ticket = MfaTicketCookie.Read(Request, tickets);
         if (ticket is null)
         {
             return View(nameof(Login), new LoginViewModel(null, form.ReturnUrl, AuthMessageKeys.MfaExpired));
@@ -163,7 +162,7 @@ public sealed class AccountController(
         {
             // 본인 확인을 마쳤다: 같은 등록 키로 인증 앱 등록 안내를 보여 준다
             var verified = ticket with { EmailVerified = true };
-            WriteTicket(verified);
+            MfaTicketCookie.Write(Response, tickets, verified);
             return View(nameof(Mfa), await MfaModelAsync(verified, form.ReturnUrl, null));
         }
 
@@ -172,7 +171,7 @@ public sealed class AccountController(
             return View(nameof(Mfa), await MfaModelAsync(ticket, form.ReturnUrl, result.MessageKey, emailMode: form.Email));
         }
 
-        Response.Cookies.Delete(MfaCookie, TicketCookieOptions());
+        MfaTicketCookie.Delete(Response);
         return await SignedInAsync(result, ticket.UserId, form.ReturnUrl);
     }
 
@@ -240,16 +239,7 @@ public sealed class AccountController(
             return View(nameof(Login), new LoginViewModel(userId, returnUrl, result.MessageKey ?? MessageKeys.LoginFailed, partnerPage));
         }
 
-        // 로그인된 브라우저에서 다시 로그인했으면 앞 세션을 서버에서도 끝낸다 (쿠키를 덮어쓰면 끝낼 방법이 없어진다)
-        if (SessionCookie.Read(Request) is { } previous)
-        {
-            await auth.LogoutAsync(previous, Request.Headers[HeaderNames.UserAgent].ToString(), HttpContext.RequestAborted);
-        }
-
-        SessionCookie.Write(Response, result.SessionToken);
-        return result.PasswordChangeRequired
-            ? LocalRedirect(PermissionFilter.PasswordPath)
-            : LocalRedirect(SafeReturnUrl(returnUrl));
+        return await completion.SignInAsync(HttpContext, result, returnUrl, HttpContext.RequestAborted);
     }
 
     private async Task<MfaViewModel> MfaModelAsync(MfaTicket ticket, string? returnUrl, string? messageKey, bool emailMode = false, string? notice = null)
@@ -275,28 +265,9 @@ public sealed class AccountController(
         return new MfaViewModel(SafeReturnUrl(returnUrl), messageKey, enroll, emailAllowed, emailMode, notice, email.CanLogin, email.EnrollCheck);
     }
 
-    private void WriteTicket(MfaTicket ticket)
-    {
-        var options = TicketCookieOptions();
-        options.MaxAge = MfaTicketProtector.Lifetime;
-        Response.Cookies.Append(MfaCookie, tickets.Protect(ticket), options);
-    }
-
-    private static CookieOptions TicketCookieOptions() => new()
-    {
-        Secure = true,
-        HttpOnly = true,
-        SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Strict,
-        Path = "/",
-        IsEssential = true,
-    };
-
     private JoinViewModel JoinModel(JoinForm form, string? error) =>
         new(form, config.GetInt(ConfigKeys.PwdMinLen3types), config.GetInt(ConfigKeys.PwdMinLen2types), error);
 
     // 다른 사이트로 보내는 오픈 리디렉트를 막는다
-    private string SafeReturnUrl(string? returnUrl) =>
-        !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && !returnUrl.StartsWith(PortalSessionHandler.LoginPath, StringComparison.OrdinalIgnoreCase)
-            ? returnUrl
-            : "/";
+    private static string SafeReturnUrl(string? returnUrl) => LoginCompletion.SafeReturnUrl(returnUrl);
 }

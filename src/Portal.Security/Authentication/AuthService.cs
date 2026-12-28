@@ -102,19 +102,48 @@ public sealed partial class AuthService(
             return LoginResult.Fail(MessageKeys.LoginFailed);
         }
 
-        var denied = Deny(user);
-        if (denied is { } d)
+        return await CompleteAsync(user, external is not null ? AuthMethods.Ad : AuthMethods.Form, userAgent, cancellationToken);
+    }
+
+    /// <summary>
+    /// 외부(Entra ID 등 SSO)에서 본인 확인이 끝난 사용자의 로그인. 비밀번호 확인만 빼고 ID/PW 로그인과 같은 규칙(계정 상태·IP·점검 모드·2단계 인증·중복 로그인)을 적용한다.
+    /// <paramref name="userId"/>를 그대로 믿으므로 웹 계층(<c>IExternalSignIn</c>)만 부른다. 시스템 유형 계정은 연결이 잘못되면 최고 관리자가 되므로 항상 거절한다.
+    /// </summary>
+    internal async Task<LoginResult> LoginExternalAsync(string userId, string? userAgent, CancellationToken cancellationToken = default)
+    {
+        var loginId = userId.Trim();
+        if (loginId.Length == 0)
         {
-            await FailAsync(user.UserId, d.ResultCd, userAgent, cancellationToken);
-            return LoginResult.Fail(d.MessageKey == AuthMessageKeys.Locked ? MessageKeys.LoginFailed : d.MessageKey);
+            return LoginResult.Fail(AuthMessageKeys.Expired);
         }
 
-        if (RequiresMfa(user, external is not null))
+        loginId = Truncate(loginId, MaxUserIdLength)!;
+        userAgent = Truncate(userAgent, MaxUserAgentLength);
+        var user = await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = loginId }, cancellationToken);
+        if (user is null)
         {
-            return new LoginResult(false, null, UserId: user.UserId, MfaRequired: true, MfaEnrolled: user.MfaSecretEnc is not null, MfaStamp: StampOf(user, userAgent));
+            await FailAsync(loginId, LoginResultCodes.FailExpired, userAgent, cancellationToken, AuthMethods.Sso);
+            return LoginResult.Fail(AuthMessageKeys.Expired);
         }
 
-        return await CreateSessionAsync(user, external is not null ? AuthMethods.Ad : AuthMethods.Form, null, userAgent, cancellationToken);
+        return await CompleteAsync(user, AuthMethods.Sso, userAgent, cancellationToken);
+    }
+
+    // 본인 확인이 끝난 뒤의 공통 처리: 계정 상태 확인 → 2단계 인증 대상이면 대기표 → 세션
+    private async Task<LoginResult> CompleteAsync(AuthUser user, string method, string? userAgent, CancellationToken cancellationToken)
+    {
+        if (Deny(user, method) is { } denied)
+        {
+            await FailAsync(user.UserId, denied.ResultCd, userAgent, cancellationToken, method);
+
+            // 비밀번호를 받는 화면에서는 잠긴 계정의 비밀번호가 맞았는지 드러내지 않는다. SSO는 이미 본인임이 확인되어 그대로 알린다
+            var hide = denied.MessageKey == AuthMessageKeys.Locked && method != AuthMethods.Sso;
+            return LoginResult.Fail(hide ? MessageKeys.LoginFailed : denied.MessageKey);
+        }
+
+        return RequiresMfa(user, method)
+            ? new LoginResult(false, null, UserId: user.UserId, MfaRequired: true, MfaEnrolled: user.MfaSecretEnc is not null, MfaStamp: StampOf(user, userAgent), AuthMethod: method)
+            : await CreateSessionAsync(user, method, null, userAgent, cancellationToken);
     }
 
     /// <summary>
@@ -130,13 +159,13 @@ public sealed partial class AuthService(
             return LoginResult.Fail(AuthMessageKeys.MfaExpired);
         }
 
-        if (Deny(user) is { } denied)
+        var mfaMethod = AuthMethods.WithMfa(request.Ticket.Method);
+        if (Deny(user, request.Ticket.Method) is { } denied)
         {
-            await FailAsync(user.UserId, denied.ResultCd, userAgent, cancellationToken);
+            await FailAsync(user.UserId, denied.ResultCd, userAgent, cancellationToken, mfaMethod);
             return LoginResult.Fail(denied.MessageKey);
         }
 
-        var mfaMethod = await FindExternalValidatorAsync(user.UserId, cancellationToken) is null ? AuthMethods.FormMfa : AuthMethods.AdMfa;
         if (request.Email)
         {
             return await VerifyEmailOtpAsync(user, request, userAgent, mfaMethod, cancellationToken);
@@ -214,7 +243,7 @@ public sealed partial class AuthService(
     public async Task<MfaEmailSendResult> SendMfaEmailAsync(Mfa.MfaTicket ticket, string? userAgent, CancellationToken cancellationToken = default)
     {
         var user = await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = ticket.UserId }, cancellationToken);
-        if (user is null || !IsTicketValid(ticket, user, Truncate(userAgent, MaxUserAgentLength)) || Deny(user) is not null)
+        if (user is null || !IsTicketValid(ticket, user, Truncate(userAgent, MaxUserAgentLength)) || Deny(user, ticket.Method) is not null)
         {
             return new MfaEmailSendResult(false, AuthMessageKeys.MfaExpired);
         }
@@ -311,15 +340,17 @@ public sealed partial class AuthService(
     private bool IsTicketValid(Mfa.MfaTicket ticket, AuthUser user, string? userAgent) =>
         ticket.Stamp is null || string.Equals(ticket.Stamp, StampOf(user, userAgent), StringComparison.Ordinal);
 
-    /// <summary>2단계 인증 대상인지: 협력사(<c>AUTH.PARTNER_MFA</c>) 또는 관리자 역할(<c>AUTH.ADMIN_MFA</c>).</summary>
     /// <summary>
-    /// 외부 검증기(AD)로 확인한 사용자는 <c>AUTH.AD_MFA</c>를 따르고, 협력사 설정은 적용하지 않는다.
-    /// 관리자 역할(<c>AUTH.ADMIN_MFA</c>)은 어느 방식으로 로그인하든 따로 적용한다(AD_MFA를 꺼도 관리자는 유지).
+    /// 2단계 인증 대상인지. AD 비밀번호는 <c>AUTH.AD_MFA</c>, SSO는 <c>AUTH.SSO_MFA</c>, 포털 ID/PW 협력사는 <c>AUTH.PARTNER_MFA</c>를 따른다.
+    /// 관리자 역할(<c>AUTH.ADMIN_MFA</c>)은 어느 방식으로 로그인하든 따로 적용한다. <c>USP_AUTH_SESSION_CHECK_EXEC</c>의 정책과 같아야 한다.
     /// </summary>
-    private bool RequiresMfa(AuthUser user, bool viaExternal) =>
-        (viaExternal
-            ? config.GetBool(ConfigKeys.AuthAdMfa)
-            : user.UserTypeCd == "PARTNER" && config.GetBool(ConfigKeys.AuthPartnerMfa))
+    private bool RequiresMfa(AuthUser user, string method) =>
+        method switch
+        {
+            AuthMethods.Ad => config.GetBool(ConfigKeys.AuthAdMfa),
+            AuthMethods.Sso => config.GetString(ConfigKeys.AuthSsoMfa) != "N", // 설정이 없으면 안전하게 2단계 인증을 거친다
+            _ => user.UserTypeCd == "PARTNER" && config.GetBool(ConfigKeys.AuthPartnerMfa),
+        }
         || (user.AdminYn == "Y" && config.GetBool(ConfigKeys.AuthAdminMfa));
 
     /// <summary>
@@ -357,13 +388,13 @@ public sealed partial class AuthService(
         }
         catch (BizException ex) when (ex.SqlErrorNumber == AuthSp.ConcurrentDeniedError)
         {
-            await FailAsync(user.UserId, LoginResultCodes.FailDuplicate, userAgent, cancellationToken);
+            await FailAsync(user.UserId, LoginResultCodes.FailDuplicate, userAgent, cancellationToken, authMethod);
             return LoginResult.Fail(AuthMessageKeys.ConcurrentDenied);
         }
         catch (BizException ex) when (ex.SqlErrorNumber == AuthSp.MfaReplayError)
         {
             // 같은 코드가 동시에 두 번 들어왔다
-            await FailAsync(user.UserId, LoginResultCodes.FailMfa, userAgent, cancellationToken, AuthMethods.FormMfa);
+            await FailAsync(user.UserId, LoginResultCodes.FailMfa, userAgent, cancellationToken, authMethod);
             return LoginResult.Fail(AuthMessageKeys.MfaInvalid);
         }
 
@@ -446,8 +477,8 @@ public sealed partial class AuthService(
     /// <summary>비밀번호 변경이 필요한지: 강제 표시, 변경 이력 없음, 변경 주기(<c>PWD.EXPIRE_DAYS</c>, 0이면 만료 없음) 경과.</summary>
     public bool IsPasswordChangeRequired(string pwdChgReqYn, DateTime? pwdChgDt, string? authMethodCd = null)
     {
-        // AD로 로그인한 세션은 포털 비밀번호를 쓰지 않으므로 변경을 강제하지 않는다
-        if (authMethodCd is AuthMethods.Ad or AuthMethods.AdMfa)
+        // AD·SSO로 로그인한 세션은 포털 비밀번호를 쓰지 않으므로 변경을 강제하지 않는다
+        if (authMethodCd is AuthMethods.Ad or AuthMethods.AdMfa or AuthMethods.Sso or AuthMethods.SsoMfa)
         {
             return false;
         }
@@ -462,7 +493,7 @@ public sealed partial class AuthService(
         return expireDays > 0 && changedUtc.AddDays(expireDays) < time.GetUtcNow().UtcDateTime;
     }
 
-    private (string ResultCd, string MessageKey)? Deny(AuthUser user)
+    private (string ResultCd, string MessageKey)? Deny(AuthUser user, string method)
     {
         switch (user.AccountStat)
         {
@@ -474,8 +505,8 @@ public sealed partial class AuthService(
                 return (LoginResultCodes.FailExpired, AuthMessageKeys.Expired);
         }
 
-        // 시스템 유형 계정은 지정한 ID(기본: 설치 관리자 sysadmin)만 화면 로그인 (2026-12 보안 점검 #7)
-        if (user.UserTypeCd == "SYSTEM" && !IsAllowedSystemLogin(user.UserId))
+        // 시스템 유형 계정은 지정한 ID(기본: 설치 관리자 sysadmin)만 화면 로그인 (2026-12 보안 점검 #7). SSO로는 어떤 시스템 계정도 들어올 수 없다
+        if (user.UserTypeCd == "SYSTEM" && (method == AuthMethods.Sso || !IsAllowedSystemLogin(user.UserId)))
         {
             return (LoginResultCodes.FailExpired, AuthMessageKeys.Expired);
         }

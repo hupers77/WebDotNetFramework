@@ -4,7 +4,7 @@
 -- (공통코드 LOGIN_RESULT: KICKED 다른 곳에서 로그인, LOGOUT, TIMEOUT 비활동 만료, DISABLED 계정 잠김·사용 기간 끝남,
 -- PWD_CHANGED 다른 곳에서 비밀번호 변경, MAINTENANCE 점검 모드(SYS.MAINTENANCE_MODE = Y)인데 관리자 역할이 아님,
 -- MFA_REQUIRED 2단계 인증 없이 만든 세션인데 지금 정책은 2단계 인증을 요구함. 행이 없으면 알 수 없는 세션).
--- 2단계 인증 정책은 AuthService.RequiresMfa와 같다: AD 로그인은 AUTH.AD_MFA, 포털 ID/PW 협력사는 AUTH.PARTNER_MFA,
+-- 2단계 인증 정책은 AuthService.RequiresMfa와 같다: AD 로그인은 AUTH.AD_MFA, SSO는 AUTH.SSO_MFA(없으면 Y), 포털 ID/PW 협력사는 AUTH.PARTNER_MFA,
 -- 관리자 역할(SYS_ADMIN, PORTAL_ADMIN, SECURITY_AUDITOR)은 방식과 무관하게 AUTH.ADMIN_MFA. 둘 중 하나를 바꾸면 다른 쪽도 고친다.
 -- 세션 바인딩(fw-v1.15.0): 로그인 때 저장한 브라우저(USER_AGENT, SESSION.BIND_UA)·IP(CLIENT_IP, SESSION.BIND_IP)와
 -- 지금 요청이 다르면 훔친 쿠키로 보고 세션을 끝낸다(HIJACK, 로그인 로그에 요청 IP·브라우저를 남김). 원래 사용자도 다시 로그인해야 한다.
@@ -101,7 +101,7 @@ BEGIN
   IF @END_REASON_CD IS NULL
   BEGIN
     DECLARE @MAINT_YN CHAR(1) = ISNULL((SELECT LEFT([CONFIG_VAL], 1) FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'SYS.MAINTENANCE_MODE'), 'N');
-    DECLARE @NO_MFA_YN CHAR(1) = CASE WHEN @AUTH_METHOD_CD IN ('FORM', 'AD') THEN 'Y' ELSE 'N' END;
+    DECLARE @NO_MFA_YN CHAR(1) = CASE WHEN @AUTH_METHOD_CD IN ('FORM', 'AD', 'SSO') THEN 'Y' ELSE 'N' END;
     DECLARE @ADMIN_MFA_YN CHAR(1) = ISNULL((SELECT LEFT([CONFIG_VAL], 1) FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'AUTH.ADMIN_MFA'), 'N');
     DECLARE @ADMIN_YN CHAR(1) = 'N';
 
@@ -116,6 +116,7 @@ BEGIN
       SELECT @USER_TYPE_CD = [USER_TYPE_CD] FROM [FW].[TB_USER] WHERE [USER_ID] = @SESSION_USER_ID;
       IF (@ADMIN_YN = 'Y' AND @ADMIN_MFA_YN = 'Y')
          OR (@AUTH_METHOD_CD = 'AD' AND ISNULL((SELECT LEFT([CONFIG_VAL], 1) FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'AUTH.AD_MFA'), 'N') = 'Y')
+         OR (@AUTH_METHOD_CD = 'SSO' AND ISNULL((SELECT LEFT([CONFIG_VAL], 1) FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'AUTH.SSO_MFA'), 'Y') <> 'N')
          OR (@AUTH_METHOD_CD = 'FORM' AND @USER_TYPE_CD = 'PARTNER'
              AND ISNULL((SELECT LEFT([CONFIG_VAL], 1) FROM [FW].[TB_CONFIG] WHERE [CONFIG_KEY] = 'AUTH.PARTNER_MFA'), 'N') = 'Y')
         SET @END_REASON_CD = 'MFA_REQUIRED';
