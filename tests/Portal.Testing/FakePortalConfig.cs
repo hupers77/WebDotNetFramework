@@ -30,6 +30,7 @@ public sealed class FakePortalConfig : IPortalConfig
         ["AUTH.PARTNER_MFA"] = "Y",
         ["AUTH.ADMIN_MFA"] = "Y",
         ["AUTH.AD_MFA"] = "Y",
+        ["AUTH.SSO_MFA"] = "Y",
         ["AUTH.MFA_ENROLL_EMAIL"] = "Y",
         ["SESSION.BIND_UA"] = "Y",
         ["SESSION.BIND_IP"] = "Y",

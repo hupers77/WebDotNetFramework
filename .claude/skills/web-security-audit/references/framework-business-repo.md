@@ -60,6 +60,7 @@ dotnet test tests/Portal.UnitTests -c Release
 | 프레임워크 표 | 역할·권한·설정·세션 표는 프레임워크 SP로만 | 이관·초기화 SP가 직접 씀 |
 | 업무 JS | `fw.ajax`·`fw.upload` | `fetch`를 직접 써서 `X-Portal-User`가 빠짐 |
 | 외부 호출 | 프레임워크 송신 기능(`OutboundRequest`), 보고·취소는 `Idempotent: false` | `HttpClient` 직접 사용 |
+| SSO 마무리(`git grep IExternalSignIn`) | 검증한 토큰의 `tid`+`oid`로 연결 표에서 찾은 사용자만 `CompleteAsync`에 넘김, 임시 쿠키를 바로 지움, `docs/security/apply-to-business-repos.md` 13-1을 모두 지킴 | 주소의 `userId`를 넘김(누구로든 로그인됨). UPN·이메일로 찾음. `Authority`가 `common` |
 | 비밀값 | `TB_CONFIG` SECRET + `GetProtected` | `appsettings.json`이나 시드에 값 |
 | 복사한 화면 | 로그인·`Mfa.cshtml`을 복사해 고친 것이 없음 | 프레임워크의 보안 수정이 전달되지 않음 |
 | 개인정보 | 저장하지 않음. 꼭 필요하면 암호화·마스킹·보관 기간·파기 작업 | 기존 표를 옮기면서 주민번호·전화번호가 따라옴 |

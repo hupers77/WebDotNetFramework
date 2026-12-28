@@ -12,6 +12,7 @@ USING (VALUES
   (N'AUTH.ADMIN_MFA', N'Y', N'BOOL', N'N', N'AUTH', N'관리자 역할 2단계 인증', N'N'),
   (N'AUTH.SYSTEM_LOGIN_IDS', N'sysadmin', N'STRING', N'N', N'AUTH', N'화면 로그인을 허용하는 시스템 유형 계정 ID (쉼표로 구분, 비우면 모두 거부)', N'N'),
   (N'AUTH.AD_MFA', N'Y', N'BOOL', N'N', N'AUTH', N'AD(외부 검증기)로 로그인한 사용자의 2단계 인증 (관리자 역할은 AUTH.ADMIN_MFA가 따로 적용)', N'N'),
+  (N'AUTH.SSO_MFA', N'Y', N'BOOL', N'N', N'AUTH', N'SSO(Entra ID 등)로 로그인한 사용자의 포털 2단계 인증. SSO에서 2단계 인증을 강제할 때만 N (관리자 역할은 AUTH.ADMIN_MFA가 따로 적용)', N'N'),
   (N'AUTH.PARTNER_EMAIL_OTP', N'Y', N'BOOL', N'N', N'AUTH', N'협력사 2단계 인증에 이메일 인증번호 허용', N'N'),
   (N'AUTH.ADMIN_EMAIL_OTP', N'N', N'BOOL', N'N', N'AUTH', N'관리자 역할 2단계 인증에 이메일 인증번호 허용', N'N'),
   (N'AUTH.MFA_ENROLL_EMAIL', N'Y', N'BOOL', N'N', N'AUTH', N'인증 앱을 처음 등록할 때 이메일 인증번호로 본인 확인(이메일이 있는 계정이고 MAIL.ENABLED가 Y일 때만)', N'N'),

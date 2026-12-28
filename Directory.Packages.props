@@ -14,6 +14,10 @@
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageVersion Include="System.DirectoryServices.Protocols" Version="10.0.16" />
+    <!-- 업무 저장소의 SSO(Entra ID) 연동용. 프레임워크 프로젝트는 참조하지 않는다. Microsoft.IdentityModel.*은 고정하지 않는다(SqlClient와 버전이 어긋나지 않게 NuGet이 맞춘다) -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
+    <!-- 위 패키지가 가져오는 10.0.2의 취약점(GHSA-jhxf-6qff-p2jg) 때문에 패치 버전으로 고정한다. 없으면 업무 저장소에서 패키지 복원이 실패한다 -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <!-- 런타임 (OSS, MIT). QRCoder는 1.7부터 net6+에 System.Drawing.Common이 따라오므로 의존성 없는 1.6에 둔다 -->

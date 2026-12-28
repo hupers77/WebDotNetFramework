@@ -8,6 +8,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- SSO 로그인 완료(LoginExternalAsync)는 비밀번호 없이 세션을 만들므로 공개하지 않고 웹 공통(IExternalSignIn)만 부른다 -->
+    <InternalsVisibleTo Include="Portal.Framework.Web" />
     <InternalsVisibleTo Include="Portal.UnitTests" />
     <InternalsVisibleTo Include="Portal.IntegrationTests" />
   </ItemGroup>

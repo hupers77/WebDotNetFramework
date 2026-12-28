@@ -49,7 +49,7 @@ public sealed class MfaScreenTests : IClassFixture<PortalWebFactory>
         var cookie = SetCookie(response, AccountController.MfaCookie)!.ToLowerInvariant();
         Assert.Contains("secure", cookie, StringComparison.Ordinal);
         Assert.Contains("httponly", cookie, StringComparison.Ordinal);
-        Assert.Contains("samesite=strict", cookie, StringComparison.Ordinal);
+        Assert.Contains("samesite=lax", cookie, StringComparison.Ordinal); // SSO에서 돌아오는 이동에도 실려야 한다
         Assert.Contains("max-age=300", cookie, StringComparison.Ordinal);
         Assert.Null(Ticket(response)!.PendingSecret);
     }

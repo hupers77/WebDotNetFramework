@@ -1,6 +1,6 @@
 # 보안 점검 결과를 업무 저장소에 반영하는 방법
 
-> 1~6장은 2026-10 점검(`fw-v1.2.0`, 6장 점검 skill은 `fw-v1.20.1`에서 보강), 7장은 2026-12 점검 조치(`fw-v1.10.0`~`fw-v1.14.0`), 8장은 세션·업로드 보완(`fw-v1.15.0`~`fw-v1.16.0`), 9장은 업무 기록 첨부의 기록 단위 권한(`fw-v1.17.0`), 10장은 권한 주기와 세션 수명 보완(`fw-v1.18.0`), 11장은 종합 점검 2차 조치(`fw-v1.19.0`), 12장은 SP 보안 규칙 테스트(`fw-v1.20.0`)입니다.
+> 1~6장은 2026-10 점검(`fw-v1.2.0`, 6장 점검 skill은 `fw-v1.20.1`에서 보강), 7장은 2026-12 점검 조치(`fw-v1.10.0`~`fw-v1.14.0`), 8장은 세션·업로드 보완(`fw-v1.15.0`~`fw-v1.16.0`), 9장은 업무 기록 첨부의 기록 단위 권한(`fw-v1.17.0`), 10장은 권한 주기와 세션 수명 보완(`fw-v1.18.0`), 11장은 종합 점검 2차 조치(`fw-v1.19.0`), 12장은 SP 보안 규칙 테스트(`fw-v1.20.0`), 13장은 SSO 연동(`fw-v1.21.0`)입니다.
 > 반영 순서와 개발 서버 통합 테스트 확인 항목은 모든 버전을 합쳐 [이관 문서 05](../handover/05-apply-and-integration-test.md)에 체크리스트로 정리했습니다. 반영 MR에는 그 체크리스트를 씁니다.
 
 기준 시점: 2026-10-31. 대상 변경은 프레임워크 PR #66(보안 점검과 취약점 패치)과 PR #67(이 안내, 점검 skill, 버전 1.2.0)입니다. 점검 결과 전체는 [2026-10-security-audit.md](2026-10-security-audit.md)에 있습니다.
@@ -437,3 +437,88 @@ DB를 웹보다 먼저 또는 함께 배포합니다(색인 1개, 함수 2개, S
 3. 코드 리뷰에서는 `git grep "SECURITY-OK"`로 새로 생긴 예외의 이유를 확인합니다.
 
 이 테스트는 검사를 **부르는지**만 봅니다. 결과를 제대로 쓰는지는 거부되는 경우의 통합 테스트로 확인해야 하고, 규칙에 없는 새로운 종류의 실수는 잡지 못합니다.
+
+## 13. SSO(Entra ID) 연동 (fw-v1.21.0)
+
+프레임워크는 "외부에서 본인 확인이 끝난 사용자"의 포털 로그인을 마무리하는 `IExternalSignIn`만 제공합니다. Entra ID와 통신하고 외부 계정을 포털 사용자와 연결하는 일은 업무 저장소가 합니다. SSO를 쓰지 않으면 할 일이 없습니다.
+
+**`CompleteAsync`는 넘긴 사용자 ID를 그대로 믿고 세션을 발급합니다.** 이 값을 잘못 넘기면 누구든 다른 사람으로 로그인할 수 있으므로 13-1을 모두 지킵니다.
+
+### 13-1. 업무 저장소가 지킬 것
+
+| # | 규칙 | 이유 |
+| --- | --- | --- |
+| 1 | 사용자 ID는 서버가 검증한 토큰의 `tid`+`oid`로 `FW.TB_USER_LOGIN_MAP`에서 찾는다. 주소·폼·일반 쿠키의 값을 넘기지 않는다 | 요청 값은 누구나 바꿀 수 있음 |
+| 2 | `oid`만, 또는 UPN·이메일로 찾지 않는다 | UPN·이메일은 바뀌거나 다른 사람에게 다시 쓰일 수 있고, `oid`는 테넌트 안에서만 유일함 |
+| 3 | `PROVIDER_CD`=`ENTRA`, `EXTERNAL_ID`=`<tid>:<oid>`. `EXTERNAL_LOGIN`에는 UPN·이메일 대신 포털 사용자 ID를 넣는다 | 개인정보를 저장하지 않는 원칙 |
+| 4 | OIDC의 `SignInScheme`은 업무 전용 임시 쿠키로 두고, 마무리 Action에서 읽자마자 지운다 | 포털의 기본 인증은 외부 결과를 담을 수 없음(지정하지 않으면 오류) |
+| 5 | `Authority`는 우리 테넌트 ID로 고정한다(`common`·`organizations` 금지) | 다른 회사 계정이 들어옴 |
+| 6 | 클라이언트 비밀값은 운영 환경 변수나 비밀 저장소에만 둔다 | 저장소에 비밀값 금지 |
+| 7 | 마무리 Action에 `[EnableRateLimiting(PortalWebExtensions.LoginRateLimitPolicy)]` | 로그인 요청 횟수 제한 |
+| 8 | `IExternalSignIn`을 쓰는 파일에 `// SECURITY-OK(external-signin): 근거` 주석 | 없으면 단위 테스트 `SourceRuleTests`가 실패함 |
+| 9 | 함께 쓰는 PC가 있으면 `Prompt = "select_account"` | 앞사람의 Entra 로그인으로 그냥 들어가는 것을 막음 |
+
+예제입니다(패키지 `Microsoft.AspNetCore.Authentication.OpenIdConnect`는 허용 목록에 있고, `Microsoft.IdentityModel.*` 버전은 고정하지 않습니다).
+
+```csharp
+// Program.cs의 업무 등록 줄
+builder.Services.AddAuthentication()
+    .AddCookie("EntraTemp", o =>
+    {
+        o.Cookie.Name = "__Host-gat-entra";
+        o.Cookie.SameSite = SameSiteMode.Lax;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        o.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+        o.SlidingExpiration = false;
+    })
+    .AddOpenIdConnect("Entra", o =>
+    {
+        o.SignInScheme = "EntraTemp";
+        o.Authority = $"https://login.microsoftonline.com/{builder.Configuration["Entra:TenantId"]}/v2.0";
+        o.ClientId = builder.Configuration["Entra:ClientId"];
+        o.ClientSecret = builder.Configuration["Entra:ClientSecret"];
+        o.ResponseType = "code";
+        o.MapInboundClaims = false; // tid, oid 이름을 그대로 쓴다
+        o.SaveTokens = false;
+    });
+```
+
+```csharp
+// SECURITY-OK(external-signin): 서버가 검증한 Entra 토큰의 tid+oid로 TB_USER_LOGIN_MAP에서 찾은 사용자만 넘긴다
+[AllowAnonymous]
+public sealed class EntraController(IExternalSignIn signIn, IEntraLinkService links) : PortalController
+{
+    [HttpGet]
+    public IActionResult Start(string? returnUrl) =>
+        Challenge(new AuthenticationProperties { RedirectUri = Url.Action(nameof(Complete), new { returnUrl }) }, "Entra");
+
+    [HttpGet, EnableRateLimiting(PortalWebExtensions.LoginRateLimitPolicy)]
+    public async Task<IActionResult> Complete(string? returnUrl)
+    {
+        var entra = await HttpContext.AuthenticateAsync("EntraTemp");
+        await HttpContext.SignOutAsync("EntraTemp");
+        var userId = entra.Principal is { } p && p.FindFirst("tid") is { } tid && p.FindFirst("oid") is { } oid
+            ? await links.FindUserIdAsync(tid.Value, oid.Value, HttpContext.RequestAborted)
+            : null;
+        return userId is null
+            ? LocalRedirect("/Account/Login")
+            : await signIn.CompleteAsync(HttpContext, userId, returnUrl, HttpContext.RequestAborted);
+    }
+}
+```
+
+### 13-2. 알아 둘 동작
+
+- 2단계 인증: `AUTH.SSO_MFA`(기본 Y)면 포털 코드도 입력합니다. Entra에서 이미 다단계 인증을 강제하고 있을 때만 N으로 바꿉니다. 관리자 역할은 이 값과 상관없이 `AUTH.ADMIN_MFA`를 따릅니다.
+- 시스템 유형 계정(`sysadmin` 등)은 `AUTH.SYSTEM_LOGIN_IDS`에 있어도 SSO로 들어올 수 없습니다. 비상용으로 ID/PW 로그인을 씁니다.
+- 거절되면 로그인 화면에 사유를 보여 줍니다. ID/PW 로그인과 달리 잠긴 계정이라는 것도 알려 줍니다(본인 확인이 끝난 뒤라서).
+- **Entra에서 계정을 막아도 이미 열린 포털 세션은 바로 끝나지 않습니다.** 길면 `SESSION.MAX_HOURS`(기본 12시간)까지 갑니다. 퇴사 처리는 포털 계정도 함께 잠가 주세요(잠그면 다음 요청에서 끝남).
+- 포털에서 로그아웃해도 Entra 로그인은 남습니다.
+
+### 13-3. 확인 (Entra 테넌트가 있는 개발 서버)
+
+- [ ] SSO로 로그인하면 접속기록의 방식이 `SSO`, 2단계 인증을 거치면 `SSO_MFA`이다.
+- [ ] `AUTH.SSO_MFA = Y`에서 Entra 로그인 직후 2단계 인증 화면이 "시간이 지났습니다" 안내 없이 열린다.
+- [ ] 잠긴 계정, 만료된 계정, 연결되지 않은 Entra 계정은 세션 없이 로그인 화면으로 간다.
+- [ ] 비밀번호가 없는 계정이 비밀번호 변경 화면으로 보내지지 않는다.
+- [ ] 마무리 주소(`/…/Complete`)를 Entra 로그인 없이 직접 열면 로그인 화면으로 간다.
