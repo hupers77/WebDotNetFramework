@@ -110,6 +110,9 @@ public static class PasswordMessageKeys
     /// <summary>현재 비밀번호 불일치.</summary>
     public const string CurrentMismatch = "VAL.PWD_CURRENT_MISMATCH";
 
+    /// <summary>포털 비밀번호가 없는 계정 (SSO·AD 전용).</summary>
+    public const string NotSet = "VAL.PWD_NOT_SET";
+
     /// <summary>최대 길이 초과. 인자: 최대 길이.</summary>
     public const string TooLong = "VAL.PWD_TOO_LONG";
 

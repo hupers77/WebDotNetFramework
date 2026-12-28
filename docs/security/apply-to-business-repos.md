@@ -501,13 +501,35 @@ public sealed class EntraController(IExternalSignIn signIn, IEntraLinkService li
             ? await links.FindUserIdAsync(tid.Value, oid.Value, HttpContext.RequestAborted)
             : null;
         return userId is null
-            ? LocalRedirect("/Account/Login")
+            ? LocalRedirect("/Account/Login?reason=SSO.NOT_LINKED")
             : await signIn.CompleteAsync(HttpContext, userId, returnUrl, HttpContext.RequestAborted);
     }
 }
 ```
 
-### 13-2. 알아 둘 동작
+### 13-2. 로그인 화면 버튼과 로그인 제한
+
+버튼은 `ILoginMethodProvider`를 구현해 등록하면 ID/PW 입력칸 위에 나옵니다. 문구(`LabelKey`)와 사유(`SSO.NOT_LINKED` 등)는 업무 다국어 시드에 넣습니다. `reason`은 다국어에 등록된 `SSO.` 키만 화면에 나옵니다.
+
+```csharp
+// Program.cs: builder.Services.AddScoped<ILoginMethodProvider, EntraLoginMethod>();
+public sealed class EntraLoginMethod(IConfiguration configuration) : ILoginMethodProvider
+{
+    public bool Enabled => !string.IsNullOrEmpty(configuration["Entra:ClientId"]);
+    public string LabelKey => "SSO.ENTRA_LOGIN";
+    public string StartUrl => "/Gat/Entra/Start"; // 같은 사이트 경로만. returnUrl은 프레임워크가 붙인다
+}
+```
+
+| 설정 | 기본값 | 바꾸면 |
+| --- | --- | --- |
+| `AUTH.FORM_LOGIN` | `ALL` | `SYSTEM_ONLY`: `AUTH.SYSTEM_LOGIN_IDS`의 계정만 ID/PW 로그인. 입력칸은 "다른 방법으로 로그인"을 눌러야 보이고, 서버도 거절합니다(AD 비밀번호 로그인과 협력사 로그인 포함). 거절은 접속기록에 `FAIL_METHOD`로 남고 실패 횟수에는 넣지 않습니다 |
+| `AUTH.PARTNER_LOGIN` | `Y` | `N`: 협력사 전용 로그인 화면만 닫습니다. 협력사 계정은 일반 로그인 화면으로 들어올 수 있습니다 |
+| `PARTNER.JOIN_ENABLED` | `Y` | `N`: 가입 신청 화면이 404가 됩니다. 이미 받은 신청은 승인할 수 있습니다 |
+
+`SYSTEM_ONLY`로 바꾸는 순서: ① SSO 로그인이 되는지 확인 ② `sysadmin` 같은 비상용 계정의 비밀번호와 2단계 인증으로 로그인되는지 확인 ③ 설정 변경. 이미 열린 ID/PW 세션은 끊기지 않고 만료될 때까지 갑니다. 켜진 SSO 버튼이 하나도 없으면 비상용 계정이 들어올 수 있게 입력칸을 펼쳐 둡니다.
+
+### 13-3. 알아 둘 동작
 
 - 2단계 인증: `AUTH.SSO_MFA`(기본 Y)면 포털 코드도 입력합니다. Entra에서 이미 다단계 인증을 강제하고 있을 때만 N으로 바꿉니다. 관리자 역할은 이 값과 상관없이 `AUTH.ADMIN_MFA`를 따릅니다.
 - 시스템 유형 계정(`sysadmin` 등)은 `AUTH.SYSTEM_LOGIN_IDS`에 있어도 SSO로 들어올 수 없습니다. 비상용으로 ID/PW 로그인을 씁니다.
@@ -515,10 +537,12 @@ public sealed class EntraController(IExternalSignIn signIn, IEntraLinkService li
 - **Entra에서 계정을 막아도 이미 열린 포털 세션은 바로 끝나지 않습니다.** 길면 `SESSION.MAX_HOURS`(기본 12시간)까지 갑니다. 퇴사 처리는 포털 계정도 함께 잠가 주세요(잠그면 다음 요청에서 끝남).
 - 포털에서 로그아웃해도 Entra 로그인은 남습니다.
 
-### 13-3. 확인 (Entra 테넌트가 있는 개발 서버)
+### 13-4. 확인 (Entra 테넌트가 있는 개발 서버)
 
 - [ ] SSO로 로그인하면 접속기록의 방식이 `SSO`, 2단계 인증을 거치면 `SSO_MFA`이다.
 - [ ] `AUTH.SSO_MFA = Y`에서 Entra 로그인 직후 2단계 인증 화면이 "시간이 지났습니다" 안내 없이 열린다.
 - [ ] 잠긴 계정, 만료된 계정, 연결되지 않은 Entra 계정은 세션 없이 로그인 화면으로 간다.
 - [ ] 비밀번호가 없는 계정이 비밀번호 변경 화면으로 보내지지 않는다.
+- [ ] `AUTH.FORM_LOGIN = SYSTEM_ONLY`에서 일반 계정은 비밀번호가 맞아도 거절되고, 비상용 계정은 "다른 방법으로 로그인"으로 들어온다.
+- [ ] 비밀번호가 없는 계정에는 비밀번호 변경 링크가 보이지 않는다.
 - [ ] 마무리 주소(`/…/Complete`)를 Entra 로그인 없이 직접 열면 로그인 화면으로 간다.

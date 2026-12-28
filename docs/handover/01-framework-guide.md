@@ -153,9 +153,9 @@ tests/
 | `FW.TB_DEPT.AD_OU_PATH`, 부서 관리 화면의 "AD 동기화 부서는 역할·정렬만 수정" 규칙 | 동작함(값이 있으면 AD 부서로 봄) | 동기화가 채움 |
 | `FW.TB_USER.PWD_HASH` NULL 허용(AD 전용 계정) | 외부 검증기(`IExternalCredentialValidator`, fw-v1.4.0)가 맡는 사용자는 해시 없이 로그인 가능, 그 밖에는 비밀번호 없는 계정을 거부 | AD 비밀번호 로그인(검증기 구현·등록)과 SSO 전용 계정 생성 시 사용. SSO 전용 계정은 `IExternalSignIn`(fw-v1.21.0)으로 로그인. 검증기가 맡는 사용자는 `AUTH.AD_MFA`(기본 Y)·관리자 역할은 `AUTH.ADMIN_MFA`를 따르고, AD 세션은 비밀번호 변경을 강제하지 않음. `AUTH.MODE = FORM`이면 검증기를 쓰지 않음 |
 | 설정 `AUTH.MODE`(시드 `BOTH`), `AUTH.AD_AUTO_PROVISION`, `AD.SYNC_VIEW` | 키만 있고 프레임워크 코드는 읽지 않음(프레임워크는 항상 ID/PW) | 업무 저장소의 SSO·동기화가 이 키를 읽어 씀. 의미를 바꾸면 업무 문서에 적음 |
-| 협력사 전용 로그인 `/Account/PartnerLogin` | 동작함 | SSO 적용 후 본사 로그인 화면을 SSO 진입으로 바꿔도 협력사는 이 주소 유지 |
+| 협력사 전용 로그인 `/Account/PartnerLogin` | 동작함(`AUTH.PARTNER_LOGIN = N`이면 닫힘) | SSO 적용 후 본사 로그인 화면을 SSO 진입으로 바꿔도 협력사는 이 주소 유지 |
 
-SSO 구현 방법(제안): 업무 저장소 영역에 SSO 진입 Action을 두고 Windows 인증(Negotiate)으로 받은 계정을 `TB_USER_LOGIN_MAP`으로 찾아 포털 세션을 발급합니다. 세션 발급은 `fw-v1.21.0`부터 있는 확장 지점 `IExternalSignIn.CompleteAsync(HttpContext, 사용자 ID, returnUrl, ct)`를 부르면 됩니다. 로그인 기록·잠금·만료·IP·2단계 인증(`AUTH.SSO_MFA`)·중복 로그인 규칙은 프레임워크 것을 그대로 따릅니다. Entra ID(OIDC)도 같은 방법이며, 지켜야 할 것과 예제는 [보안 반영 13장](../security/apply-to-business-repos.md)에 있습니다.
+SSO 구현 방법(제안): 업무 저장소 영역에 SSO 진입 Action을 두고 Windows 인증(Negotiate)으로 받은 계정을 `TB_USER_LOGIN_MAP`으로 찾아 포털 세션을 발급합니다. 세션 발급은 `fw-v1.21.0`부터 있는 확장 지점 `IExternalSignIn.CompleteAsync(HttpContext, 사용자 ID, returnUrl, ct)`를 부르면 됩니다. 로그인 기록·잠금·만료·IP·2단계 인증(`AUTH.SSO_MFA`)·중복 로그인 규칙은 프레임워크 것을 그대로 따릅니다. Entra ID(OIDC)도 같은 방법이며, 로그인 화면 버튼은 `ILoginMethodProvider`로 등록합니다. 지켜야 할 것과 예제는 [보안 반영 13장](../security/apply-to-business-repos.md)에 있습니다.
 
 ## 9. 테스트 규칙 (사용자 규칙 2026-10-23)
 

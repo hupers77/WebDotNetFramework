@@ -133,6 +133,8 @@ public sealed class AdminScopeRuleTests(DbFixture fixture)
     [InlineData("SESSION.BIND_IP", "N")]
     [InlineData("FILE.VERIFY_HASH", "N")]
     [InlineData("LOG.RETENTION_YEARS", "2")]
+    [InlineData("AUTH.FORM_LOGIN", "SYSTEM_ONLY")]
+    [InlineData("PARTNER.JOIN_ENABLED", "N")]
     public async Task 보안설정은_시스템관리자만_바꾼다(string key, string value)
     {
         await DeniedAsync("MSG.CONFIG_SYS_ADMIN", () => BeginAdminAsync("PORTAL_ADMIN"), db => SaveConfigAsync(db, key, value));
@@ -146,6 +148,8 @@ public sealed class AdminScopeRuleTests(DbFixture fixture)
     [InlineData("PWD.LOCK_COUNT", "100000")]
     [InlineData("SESSION.IDLE_MINUTES", "9999")]
     [InlineData("LOG.RETENTION_YEARS", "1")]
+    [InlineData("AUTH.FORM_LOGIN", "SSO_ONLY")]
+    [InlineData("AUTH.FORM_LOGIN", "")]
     public Task 보안설정은_시스템관리자도_허용범위안에서만(string key, string value) =>
         DeniedAsync("MSG.CONFIG_RANGE", () => BeginAdminAsync("SYS_ADMIN"), db => SaveConfigAsync(db, key, value));
 

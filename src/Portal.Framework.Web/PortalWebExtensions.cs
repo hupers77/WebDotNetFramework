@@ -60,6 +60,7 @@ public static class PortalWebExtensions
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, PortalSessionHandler>(PortalSessionHandler.SchemeName, null);
 
         services.AddScoped<LoginCompletion>();
+        services.AddScoped<LoginPage>();
         services.AddScoped<IExternalSignIn, ExternalSignIn>();
 
         // HSTS 1년 + 하위 도메인 (설계서 9장 보안 헤더 기본값). 운영 환경에서만 UsePortalWeb이 붙인다.

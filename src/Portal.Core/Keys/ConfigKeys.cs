@@ -21,6 +21,15 @@ public static class ConfigKeys
     /// <summary>SSO(<c>IExternalSignIn</c>)로 로그인한 사용자의 2단계 인증 (관리자 역할은 <c>AUTH.ADMIN_MFA</c>가 따로 적용). N일 때만 끈다.</summary>
     public const string AuthSsoMfa = "AUTH.SSO_MFA";
 
+    /// <summary>ID/PW 로그인 범위: <c>ALL</c>(기본) 또는 <c>SYSTEM_ONLY</c>(<c>AUTH.SYSTEM_LOGIN_IDS</c>의 계정만, 나머지는 SSO).</summary>
+    public const string AuthFormLogin = "AUTH.FORM_LOGIN";
+
+    /// <summary>협력사 전용 로그인 화면 사용. N일 때만 끈다.</summary>
+    public const string AuthPartnerLogin = "AUTH.PARTNER_LOGIN";
+
+    /// <summary>협력사 가입 신청 사용. N일 때만 끈다.</summary>
+    public const string PartnerJoinEnabled = "PARTNER.JOIN_ENABLED";
+
     /// <summary>관리자 역할 2단계 인증.</summary>
     public const string AuthAdminMfa = "AUTH.ADMIN_MFA";
 

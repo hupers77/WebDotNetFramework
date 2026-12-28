@@ -96,7 +96,10 @@
         <details class="user-menu">
             <summary aria-label="@L["LBL.USER_MENU"]"><span class="avatar" aria-hidden="true">@(userName.Length > 0 ? userName[..1] : "?")</span><span class="user-name">@userName</span><fw-icon name="chevron-down" /></summary>
             <ul>
-                <li><a href="~/My/Password" data-tab="Y"><fw-icon name="key" />@L["BTN.CHANGE_PASSWORD"]</a></li>
+                @if (user?.HasPwdYn != "N")
+                {
+                    <li><a href="~/My/Password" data-tab="Y"><fw-icon name="key" />@L["BTN.CHANGE_PASSWORD"]</a></li>
+                }
                 <li>
                     <form method="post" asp-controller="Account" asp-action="Logout">
                         <button type="submit"><fw-icon name="logout" />@L["BTN.LOGOUT"]</button>

@@ -44,7 +44,8 @@ public sealed class PasswordForm
 /// <param name="MinLength2Types">2종류 조합 최소 길이.</param>
 /// <param name="Required">변경해야 다른 화면을 쓸 수 있는지.</param>
 /// <param name="ErrorMessage">번역된 오류 메시지.</param>
-public sealed record PasswordViewModel(int MinLength3Types, int MinLength2Types, bool Required, string? ErrorMessage);
+/// <param name="HasPassword">포털 비밀번호가 있는 계정인지. 없으면(SSO·AD 전용) 입력칸 대신 안내만 보인다.</param>
+public sealed record PasswordViewModel(int MinLength3Types, int MinLength2Types, bool Required, string? ErrorMessage, bool HasPassword = true);
 
 /// <summary>오류 화면 표시 정보.</summary>
 /// <param name="StatusCode">HTTP 상태 코드.</param>

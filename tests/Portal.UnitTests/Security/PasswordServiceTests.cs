@@ -48,6 +48,17 @@ public sealed class PasswordServiceTests
     }
 
     [Fact]
+    public async Task 비밀번호없는계정은_안내만하고_실패로_세지않는다()
+    {
+        _sp.Returns(AuthSp.PasswordHistory, new[] { Row(1, "Oldest!2026") });
+
+        var ex = await Assert.ThrowsAsync<BizException>(() => Service.ChangeAsync("wrong", "Brand#New2026"));
+
+        Assert.Equal(PasswordMessageKeys.NotSet, ex.MessageKey);
+        Assert.DoesNotContain(_sp.Calls, c => c.SpName == AuthSp.LoginFail);
+    }
+
+    [Fact]
     public async Task 현재비밀번호를_틀려_잠기면_잠김안내()
     {
         _sp.Returns(AuthSp.LoginFail, new LoginFailResult { LockYn = "Y" });

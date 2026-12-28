@@ -52,6 +52,15 @@ public sealed partial class AuthService(
         loginId = Truncate(loginId, MaxUserIdLength)!;
         var user = await sp.QuerySingleAsync<AuthUser>(AuthSp.GetUser, new { P_LOGIN_USER_ID = loginId }, cancellationToken);
 
+        if (IsFormLoginRestricted && !IsAllowedSystemLogin(loginId))
+        {
+            // SSO만 쓰게 한 계정: 비밀번호를 확인하지 않고(외부 검증기로도 보내지 않음) 거절한다. 남의 계정을 잠그지 못하게 실패 횟수에도 넣지 않는다.
+            // 허용된 계정이 무엇인지 드러나지 않게 문구와 계산 시간은 비밀번호 오류와 같게 둔다
+            _ = hasher.Verify(request.Password, DummyHash, DummySalt);
+            await FailAsync(loginId, LoginResultCodes.FailMethod, userAgent, cancellationToken);
+            return LoginResult.Fail(MessageKeys.LoginFailed);
+        }
+
         // 외부 검증기(AD 등)가 맡는 사용자는 포털 비밀번호 해시 대신 검증기로 확인한다 (PWD_HASH가 NULL이어도 로그인 가능)
         var external = user is not null && (!request.PartnerPage || user.UserTypeCd == "PARTNER")
             ? await FindExternalValidatorAsync(user.UserId, cancellationToken)
@@ -511,6 +520,12 @@ public sealed partial class AuthService(
             return (LoginResultCodes.FailExpired, AuthMessageKeys.Expired);
         }
 
+        // 비밀번호를 확인한 뒤 2단계 인증 화면에 있는 동안 ID/PW 로그인을 막은 경우
+        if (method != AuthMethods.Sso && IsFormLoginRestricted && !IsAllowedSystemLogin(user.UserId))
+        {
+            return (LoginResultCodes.FailMethod, MessageKeys.LoginFailed);
+        }
+
         // 점검 모드에는 관리자 역할만 (2026-12 보안 점검 #12). 이미 로그인한 세션은 세션 확인 SP가 끊는다
         if (user.AdminYn != "Y" && config.GetString(ConfigKeys.SysMaintenanceMode) == "Y")
         {
@@ -529,6 +544,9 @@ public sealed partial class AuthService(
             return (LoginResultCodes.FailIp, AuthMessageKeys.IpDenied);
         }
     }
+
+    /// <summary>ID/PW 로그인을 <c>AUTH.SYSTEM_LOGIN_IDS</c>의 계정으로 제한했는지 (<c>AUTH.FORM_LOGIN = SYSTEM_ONLY</c>). 이미 열린 세션은 끊지 않는다.</summary>
+    public bool IsFormLoginRestricted => string.Equals(config.GetString(ConfigKeys.AuthFormLogin), "SYSTEM_ONLY", StringComparison.OrdinalIgnoreCase);
 
     private bool IsAllowedSystemLogin(string userId) =>
         (config.GetString(ConfigKeys.AuthSystemLoginIds) ?? "")

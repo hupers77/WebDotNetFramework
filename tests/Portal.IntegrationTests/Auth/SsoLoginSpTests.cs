@@ -34,7 +34,8 @@ public sealed class SsoLoginSpTests(DbFixture fixture)
 
         Assert.True(login.Succeeded);
         Assert.False(login.PasswordChangeRequired);
-        Assert.Equal("SSO", (await auth.CheckSessionAsync(login.SessionToken)).User!.AuthMethodCd);
+        var user = (await auth.CheckSessionAsync(login.SessionToken)).User!;
+        Assert.Equal(("SSO", "N"), (user.AuthMethodCd, user.HasPwdYn));
         Assert.Equal("SSO", await db.ScalarAsync<string>("SELECT TOP 1 AUTH_METHOD_CD FROM LOG.TB_LOGIN_LOG WHERE USER_ID = 'it.sso' AND LOGIN_RESULT_CD = 'SUCCESS' ORDER BY LOG_ID DESC"));
     }
 
@@ -75,5 +76,23 @@ public sealed class SsoLoginSpTests(DbFixture fixture)
             new { P_LOGIN_USER_ID = "it.sso", P_SESSION_HASH = hash, P_AUTH_METHOD_CD = AuthMethods.SsoMfa, P_USER_AGENT = (string?)null }, TestContext.Current.CancellationToken);
 
         Assert.Equal("it.sso", (await NoMfa(db).CheckSessionAsync(token)).User!.UserId);
+    }
+
+    [Fact]
+    public async Task ID_PW제한중_거절은_로그만남기고_실패횟수는그대로()
+    {
+        await using var db = await fixture.BeginAsync();
+        await SeedLoginUserAsync(db, "it.pw", "Portal!2026");
+        AsAnonymous(db);
+        var auth = NewAuth(db, PasswordOnly().Set("AUTH.FORM_LOGIN", "SYSTEM_ONLY"));
+
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.False((await auth.LoginAsync(new LoginRequest("it.pw", "wrong", "IT-Agent"))).Succeeded);
+        }
+
+        Assert.Equal(6, await db.ScalarAsync<int>("SELECT COUNT(*) FROM LOG.TB_LOGIN_LOG WHERE USER_ID = 'it.pw' AND LOGIN_RESULT_CD = 'FAIL_METHOD'"));
+        Assert.Equal("N0", await db.ScalarAsync<string>("SELECT CONCAT(LOCK_YN, LOGIN_FAIL_CNT) FROM FW.TB_USER WHERE USER_ID = 'it.pw'"));
+        Assert.True((await NewAuth(db, PasswordOnly()).LoginAsync(new LoginRequest("it.pw", "Portal!2026", "IT-Agent"))).Succeeded);
     }
 }

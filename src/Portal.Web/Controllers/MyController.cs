@@ -104,5 +104,6 @@ public sealed class MyController(
         config.GetInt(ConfigKeys.PwdMinLen3types),
         config.GetInt(ConfigKeys.PwdMinLen2types),
         HttpContext.Features.Get<PortalUserFeature>()?.PasswordChangeRequired == true,
-        error);
+        error,
+        HttpContext.Features.Get<PortalUserFeature>()?.User.HasPwdYn != "N");
 }

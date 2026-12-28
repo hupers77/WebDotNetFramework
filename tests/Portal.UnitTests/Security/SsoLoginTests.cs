@@ -173,4 +173,79 @@ public sealed class SsoLoginTests
 
         Assert.Equal(AuthMethods.Sso, tickets.Unprotect(tickets.Protect(new MfaTicket("e1001", null, "s1", Method: AuthMethods.Sso)))!.Method);
     }
+
+    [Fact]
+    public async Task ID_PW제한중_허용안된계정은_비밀번호를보지않고_거절_실패횟수에넣지않는다()
+    {
+        var pwd = FakePasswordHasher.Make("Right!2026");
+        var user = Given();
+        user.PwdHash = pwd.Hash;
+        user.PwdSalt = pwd.Salt;
+        _config.Set(ConfigKeys.AuthFormLogin, "SYSTEM_ONLY");
+
+        var result = await Service.LoginAsync(new LoginRequest("e1001", "Right!2026", "Edge"));
+
+        Assert.Equal(MessageKeys.LoginFailed, result.MessageKey);
+        Assert.Equal(LoginResultCodes.FailMethod, Logged()["P_LOGIN_RESULT_CD"]);
+        Assert.False(SessionCreated);
+    }
+
+    [Theory]
+    [InlineData("SYSTEM_ONLY", "sysadmin", true)]
+    [InlineData("ALL", "e1001", true)]
+    [InlineData(null, "e1001", true)] // 설정이 없으면 예전과 같다
+    public async Task ID_PW제한중에도_시스템계정은_로그인(string? mode, string userId, bool expected)
+    {
+        var pwd = FakePasswordHasher.Make("Right!2026");
+        _sp.Returns(AuthSp.GetUser, new AuthUser
+        {
+            UserId = userId, CompanyCd = "HQ", UserTypeCd = userId == "sysadmin" ? "SYSTEM" : "EMP", AccountStat = "OK",
+            PwdHash = pwd.Hash, PwdSalt = pwd.Salt, PwdChgDt = Now.UtcDateTime,
+        });
+        _config.Set(ConfigKeys.AuthFormLogin, mode);
+
+        Assert.Equal(expected, (await Service.LoginAsync(new LoginRequest(userId, "Right!2026", "Edge"))).Succeeded);
+    }
+
+    [Fact]
+    public async Task ID_PW제한중_AD비밀번호는_외부서버로_보내지않는다()
+    {
+        Given();
+        _config.Set(ConfigKeys.AuthFormLogin, "SYSTEM_ONLY");
+        var validator = new CountingValidator();
+        var service = new AuthService(_sp, _hasher, _config, _user, new FakeTimeProvider(Now), _mfa, new FakeMfaCodeMailer(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AuthService>.Instance, [validator]);
+
+        Assert.False((await service.LoginAsync(new LoginRequest("e1001", "Right!2026", "Edge"))).Succeeded);
+        Assert.Equal(0, validator.Calls);
+    }
+
+    [Theory]
+    [InlineData(AuthMethods.Form, false)]
+    [InlineData(AuthMethods.Ad, false)]
+    [InlineData(AuthMethods.Sso, true)]
+    public async Task 이단계인증화면에_있는동안_ID_PW를제한하면_SSO만_이어진다(string method, bool expected)
+    {
+        var secret = Totp.NewSecret();
+        Given(secret: secret);
+        _config.Set(ConfigKeys.AuthFormLogin, "SYSTEM_ONLY");
+
+        var result = await Service.VerifyMfaAsync(new MfaVerifyRequest(new MfaTicket("e1001", null, Method: method), Totp.Code(secret, Totp.StepOf(Now)), "Edge"));
+
+        Assert.Equal(expected, result.Succeeded);
+        Assert.Equal(expected, SessionCreated);
+    }
+
+    private sealed class CountingValidator : IExternalCredentialValidator
+    {
+        public int Calls { get; private set; }
+
+        public Task<bool> CanHandleAsync(string userId, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<ExternalCredentialResult> ValidateAsync(string userId, string password, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(new ExternalCredentialResult(true));
+        }
+    }
 }

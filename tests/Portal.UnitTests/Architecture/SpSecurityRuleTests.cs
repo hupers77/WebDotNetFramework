@@ -61,6 +61,7 @@ public sealed partial class SpSecurityRuleTests
             new()
             {
                 ["FW.USP_AUTH_GET_USER"] = "로그인 확인용. 웹 서버 안에서만 쓰고 화면으로 내보내지 않는다",
+                ["FW.USP_AUTH_SESSION_CHECK_EXEC"] = "비밀번호가 있는지(HAS_PWD_YN)만 돌려주고 해시는 돌려주지 않는다",
                 ["FW.USP_AUTH_PWD_HIST_GET_LIST"] = "비밀번호 재사용 확인용. 본인 이력만",
                 ["FW.USP_AUTH_PWD_CHANGE_EXEC"] = "비밀번호 변경",
                 ["FW.USP_AUTH_MFA_SAVE_EXEC"] = "2단계 인증 키 등록",
