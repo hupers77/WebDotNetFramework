@@ -88,6 +88,9 @@ public static class LoginResultCodes
     /// <summary>중복 로그인 거부.</summary>
     public const string FailDuplicate = "FAIL_DUP";
 
+    /// <summary>ID/PW 로그인을 막아 둔 계정 (<c>AUTH.FORM_LOGIN = SYSTEM_ONLY</c>). 비밀번호를 확인하지 않았으므로 실패 횟수에 넣지 않는다.</summary>
+    public const string FailMethod = "FAIL_METHOD";
+
     /// <summary>로그아웃.</summary>
     public const string Logout = "LOGOUT";
 

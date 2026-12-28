@@ -19,7 +19,7 @@
 | `fw-v1.1.0` | `cd5a01d` | 2026-10-30 | 화면 디자인 개편, 게시판 서식 편집기·본문 사진, 차트 위젯 |
 | `fw-v1.2.0` | `491a95f` | 2026-10-31 | 보안 점검과 취약점 패치, .NET 10.0.14 (PR #66), 반영 안내·점검 skill·기술 스펙 (PR #67) |
 | `fw-v1.2.1` | `5248831` | 2026-10-31 | 쪽 나눔 없는 목록 조회, 레포트 요청 삭제 시각, 경로 시드 누락, 통합 테스트 정리 (PR #68). 태그가 가리키는 커밋의 어셈블리 버전은 아직 1.2.0이고, 1.2.1은 이 표기 정리 PR부터 |
-| `fw-v1.21.0` | (병합 후 태그) | 2026-12-28 | SSO(Entra ID 등) 연동 확장 지점: `IExternalSignIn`, 로그인 방식 `SSO`·`SSO_MFA`, 설정 `AUTH.SSO_MFA`, 2단계 인증 대기표 쿠키 `SameSite=Lax`, OIDC 패키지 허용. DB 재배포(SP 2개, 시드 05) |
+| `fw-v1.21.0` | (병합 후 태그) | 2026-12-28 | SSO(Entra ID 등) 연동 확장 지점: `IExternalSignIn`, 로그인 방식 `SSO`·`SSO_MFA`, 설정 `AUTH.SSO_MFA`, 2단계 인증 대기표 쿠키 `SameSite=Lax`, OIDC 패키지 허용, 로그인 화면 SSO 버튼(`ILoginMethodProvider`), 설정 `AUTH.FORM_LOGIN`·`AUTH.PARTNER_LOGIN`·`PARTNER.JOIN_ENABLED`. DB 재배포(SP 3개, 시드 04·05·08) |
 | `fw-v1.20.1` | `bdc2af1` | 2026-12-23 | 보안 점검 skill `web-security-audit` 보강: 업무 저장소 점검 순서, 권한·세션 전수 점검표, 회고 기록, 대상 목록 스크립트 `Get-SecurityInventory.ps1`. 실행 코드와 DB는 `fw-v1.20.0`과 같음 |
 | `fw-v1.20.0` | `3b10538` | 2026-12-23 | SP 보안 규칙 테스트(`SpSecurityRuleTests`, 규칙 8개)와 역할 부여 표 테스트. 실행 코드와 DB는 `fw-v1.19.0`과 같음 |
 | `fw-v1.19.0` | `6e6dff0` | 2026-12-23 | 권한·세션 종합 점검 2차 조치: 위임·부서·회사 데이터 범위, 2단계 인증 대기표 묶기와 첫 등록 이메일 확인(`AUTH.MFA_ENROLL_EMAIL`), 외부 API 토큰의 비밀값 버전(`sv`), 첨부 `EDIT_YN`과 임시 첨부 한도(`FILE.TEMP_MAX_COUNT`·`FILE.TEMP_MAX_MB`), 보안 설정은 시스템 관리자 전용. DB 재배포(색인 1개, 함수 2개, SP 13개, 시드 05·08) |

@@ -49,5 +49,8 @@
         </select>
         <fw-button func="UPDATE" text-key="BTN.SAVE" type="submit" class="primary" />
     </form>
-    <p><a asp-controller="My" asp-action="Password">@L["BTN.CHANGE_PASSWORD"]</a></p>
+    @if (Context.Features.Get<Portal.Framework.Web.Context.PortalUserFeature>()?.User.HasPwdYn != "N")
+    {
+        <p><a asp-controller="My" asp-action="Password">@L["BTN.CHANGE_PASSWORD"]</a></p>
+    }
 </section>

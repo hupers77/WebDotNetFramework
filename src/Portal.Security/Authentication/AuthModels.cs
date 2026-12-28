@@ -111,6 +111,9 @@ public sealed class SessionUser
     /// <summary>로그인 방식 (FORM/FORM_MFA/AD/AD_MFA/SSO/SSO_MFA).</summary>
     public string? AuthMethodCd { get; set; }
 
+    /// <summary>포털 비밀번호가 있는지. SSO·AD 전용 계정은 N이고 비밀번호 변경 메뉴를 숨긴다.</summary>
+    public string HasPwdYn { get; set; } = "Y";
+
     /// <summary>토큰 교체 시점이 됐는지 (<c>SESSION.ROTATE_MINUTES</c>). Y면 화면 서버가 새 토큰을 발급한다.</summary>
     public string RotateDueYn { get; set; } = "N";
 }

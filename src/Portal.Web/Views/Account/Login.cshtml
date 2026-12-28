@@ -1,8 +1,25 @@
 @model LoginViewModel
 @inject Portal.Infrastructure.Localization.LangResources Lang
 @inject Portal.Web.Infrastructure.LoginCrypto LoginKey
+@inject Portal.Framework.Web.Authentication.LoginPage Page
 @{
     ViewData["Title"] = L["BTN.LOGIN"];
+    // 협력사 전용 화면에는 본사용 SSO 버튼을 두지 않는다
+    var buttons = Model.PartnerPage ? [] : Page.Buttons(Model.ReturnUrl);
+}
+@{
+async Task RenderFormAsync()
+{
+    <form method="post" asp-action="@(Model.PartnerPage ? "PartnerLogin" : "Login")" class="form" data-login-key="@LoginKey.PublicKey">
+        <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+        <input type="hidden" name="Enc" value="" />
+        <label for="UserId">@L["LBL.USER_ID"]</label>
+        <input id="UserId" name="UserId" value="@Model.UserId" autocomplete="username" maxlength="50" required autofocus="@(buttons.Count == 0)" />
+        <label for="Password">@L["LBL.PASSWORD"]</label>
+        <input id="Password" name="Password" type="password" autocomplete="current-password" maxlength="128" required />
+        <button type="submit" class="@(buttons.Count == 0 ? "primary" : null)">@L["BTN.LOGIN"]</button>
+    </form>
+}
 }
 <h1>@(Model.PartnerPage ? L["LBL.PARTNER_LOGIN"] : L["BTN.LOGIN"])</h1>
 @if (Model.PartnerPage)
@@ -13,26 +30,42 @@
 {
     <p class="error" role="alert">@L[Model.MessageKey]</p>
 }
-<form method="post" asp-action="@(Model.PartnerPage ? "PartnerLogin" : "Login")" class="form" data-login-key="@LoginKey.PublicKey">
-    <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
-    <input type="hidden" name="Enc" value="" />
-    <label for="UserId">@L["LBL.USER_ID"]</label>
-    <input id="UserId" name="UserId" value="@Model.UserId" autocomplete="username" maxlength="50" required autofocus />
-    <label for="Password">@L["LBL.PASSWORD"]</label>
-    <input id="Password" name="Password" type="password" autocomplete="current-password" maxlength="128" required />
-    <button type="submit" class="primary">@L["BTN.LOGIN"]</button>
-</form>
-<p class="login-switch">
-    @if (Model.PartnerPage)
+@if (buttons.Count > 0)
+{
+    <div class="login-methods">
+        @foreach (var button in buttons)
+        {
+            <a class="button primary" href="@Url.Content(button.Url)">@L[button.LabelKey]</a>
+        }
+    </div>
+}
+@if (Page.CollapseForm(buttons))
+{
+    <details class="login-other" open="@(Model.UserId is not null)">
+        <summary>@L["LOGIN.OTHER_METHOD"]</summary>
+        @{ await RenderFormAsync(); }
+    </details>
+}
+else
+{
+    @if (buttons.Count > 0)
     {
-        <a asp-action="Login">@L["LOGIN.GO_EMPLOYEE"]</a>
+        <p class="login-or">@L["LOGIN.OR"]</p>
     }
-    else
-    {
-        <a asp-action="PartnerLogin">@L["LOGIN.GO_PARTNER"]</a>
-    }
-</p>
-<p class="login-join">@L["JOIN.LOGIN_HINT"] <a asp-action="Join">@L["BTN.JOIN"]</a></p>
+    await RenderFormAsync();
+}
+@if (Model.PartnerPage)
+{
+    <p class="login-switch"><a asp-action="Login">@L["LOGIN.GO_EMPLOYEE"]</a></p>
+}
+else if (Page.PartnerLoginEnabled)
+{
+    <p class="login-switch"><a asp-action="PartnerLogin">@L["LOGIN.GO_PARTNER"]</a></p>
+}
+@if (Page.JoinEnabled)
+{
+    <p class="login-join">@L["JOIN.LOGIN_HINT"] <a asp-action="Join">@L["BTN.JOIN"]</a></p>
+}
 <form method="post" asp-action="Language" class="lang-form login-lang">
     <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
     <label for="lang-select">@L["LBL.LANGUAGE"]</label>

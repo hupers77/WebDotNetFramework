@@ -30,16 +30,11 @@ public sealed class AccountController(
     PartnerJoinService joins,
     MfaTicketProtector tickets,
     LoginCompletion completion,
+    LoginPage page,
     IPortalConfig config,
     IPortalLocalizer localizer,
     LoginCrypto loginCrypto) : PortalController
 {
-    // 주소창으로 넘어온 reason은 이 키만 보여 준다 (임의 문구 주입 방지)
-    private static readonly string[] ReasonKeys =
-        [AuthMessageKeys.SessionExpired, AuthMessageKeys.SessionKicked, AuthMessageKeys.Expired, MessageKeys.LoginRequired, AuthMessageKeys.MfaExpired,
-         AuthMessageKeys.SessionPasswordChanged, AuthMessageKeys.SessionMfaRequired, AuthMessageKeys.Maintenance,
-         AuthMessageKeys.SessionHijack, AuthMessageKeys.Locked, AuthMessageKeys.IpDenied, AuthMessageKeys.ConcurrentDenied];
-
     /// <summary>2단계 인증 대기표 쿠키 이름.</summary>
     internal const string MfaCookie = MfaTicketCookie.Name;
 
@@ -52,10 +47,10 @@ public sealed class AccountController(
             return LocalRedirect(SafeReturnUrl(returnUrl));
         }
 
-        return View(new LoginViewModel(null, returnUrl, ReasonKeys.Contains(reason) ? reason : null));
+        return View(new LoginViewModel(null, returnUrl, page.AllowedReason(reason)));
     }
 
-    /// <summary>협력사 전용 로그인 화면 (ID/PW + 2단계 인증, 가입 신청 링크). 본사 직원 진입(SSO)과 주소를 나눈다.</summary>
+    /// <summary>협력사 전용 로그인 화면 (ID/PW + 2단계 인증, 가입 신청 링크). 본사 직원 진입(SSO)과 주소를 나눈다. <c>AUTH.PARTNER_LOGIN = N</c>이면 로그인 화면으로 보낸다.</summary>
     [HttpGet]
     public IActionResult PartnerLogin(string? returnUrl, string? reason)
     {
@@ -64,7 +59,12 @@ public sealed class AccountController(
             return LocalRedirect(SafeReturnUrl(returnUrl));
         }
 
-        return View(nameof(Login), new LoginViewModel(null, returnUrl, ReasonKeys.Contains(reason) ? reason : null, PartnerPage: true));
+        if (!page.PartnerLoginEnabled)
+        {
+            return RedirectToAction(nameof(Login), new { returnUrl = SafeReturnUrl(returnUrl), reason = page.AllowedReason(reason) });
+        }
+
+        return View(nameof(Login), new LoginViewModel(null, returnUrl, page.AllowedReason(reason), PartnerPage: true));
     }
 
     /// <summary>로그인 처리. 성공하면 새 세션 쿠키를 쓰고, 비밀번호 변경이 필요하면 변경 화면으로 보낸다.</summary>
@@ -73,7 +73,8 @@ public sealed class AccountController(
 
     /// <summary>협력사 전용 로그인 처리. 협력사 계정만 들어올 수 있고 그 밖의 계정은 비밀번호 오류와 같은 메시지로 거절한다.</summary>
     [HttpPost, EnableRateLimiting(PortalWebExtensions.LoginRateLimitPolicy)]
-    public Task<IActionResult> PartnerLogin([FromForm] LoginForm form) => SignInAsync(form, partnerPage: true);
+    public async Task<IActionResult> PartnerLogin([FromForm] LoginForm form) =>
+        page.PartnerLoginEnabled ? await SignInAsync(form, partnerPage: true) : NotFound();
 
     private async Task<IActionResult> SignInAsync(LoginForm form, bool partnerPage)
     {
@@ -190,7 +191,7 @@ public sealed class AccountController(
 
     /// <summary>협력사 가입 신청 화면.</summary>
     [HttpGet]
-    public IActionResult Join() => View(JoinModel(new JoinForm(), null));
+    public IActionResult Join() => page.JoinEnabled ? View(JoinModel(new JoinForm(), null)) : NotFound();
 
     /// <summary>
     /// 협력사 가입 신청. 본사 담당자가 승인하면 같은 ID·비밀번호로 로그인할 수 있다.
@@ -199,6 +200,11 @@ public sealed class AccountController(
     [HttpPost, EnableRateLimiting(PortalWebExtensions.LoginRateLimitPolicy)]
     public async Task<IActionResult> Join([FromForm] JoinForm form)
     {
+        if (!page.JoinEnabled)
+        {
+            return NotFound();
+        }
+
         var shown = new JoinForm { BizRegNo = form.BizRegNo, UserId = form.UserId, UserNm = form.UserNm, Email = form.Email };
         if (string.IsNullOrWhiteSpace(form.BizRegNo) || string.IsNullOrWhiteSpace(form.UserId) || string.IsNullOrWhiteSpace(form.UserNm)
             || string.IsNullOrWhiteSpace(form.Email) || string.IsNullOrEmpty(form.Password))

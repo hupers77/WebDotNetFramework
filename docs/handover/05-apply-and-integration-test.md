@@ -121,7 +121,7 @@ git grep -n -E "CREATE (OR ALTER )?PROCEDURE \[?FW\]?\." -- 'db/Portal.Database'
 | `fw-v1.19.0` | 있음 | 2단계 인증 뷰(`Mfa.cshtml`) 복사본이 있으면 교체(DB 먼저 또는 함께) | 보안 설정을 바꾸는 담당자가 시스템 관리자인지 확인, 외부 API 클라이언트에 토큰 재발급 안내, 업무 첨부 SP에 `EDIT_YN`과 `@P_RECORD_GROUP_ID` 반영 | 같은 곳 11장 |
 | `fw-v1.20.0` | 없음 | 없음(테스트만) | 단위 테스트 `SpSecurityRuleTests`에 걸린 업무 SP를 고치거나 이유를 적음 | 같은 곳 12장 |
 | `fw-v1.20.1` | 없음 | 없음(점검 도구만) | 업무 저장소에서 `/web-security-audit`로 업무 영역을 한 번 점검(8-7) | 같은 곳 6장 |
-| `fw-v1.21.0` | 있음 | 없음(DB 먼저 또는 함께) | SSO를 쓰는 저장소만: `IExternalSignIn`으로 로그인 마무리, `AUTH.SSO_MFA` 결정. 안 쓰면 할 일 없음 | 같은 곳 13장 |
+| `fw-v1.21.0` | 있음 | 로그인·비밀번호 변경 뷰 복사본이 있으면 교체(DB 먼저 또는 함께) | SSO를 쓰는 저장소만: `IExternalSignIn`으로 로그인 마무리, `ILoginMethodProvider`로 버튼 등록, `AUTH.SSO_MFA`·`AUTH.FORM_LOGIN` 결정. 안 쓰면 할 일 없음 | 같은 곳 13장 |
 
 깨지는 변경을 한 번에 찾는 명령(업무 코드에서 결과가 있으면 고침):
 
@@ -242,7 +242,7 @@ SELECT c.client_net_address, c.encrypt_option, s.program_name
 - [ ] 본사 ID/PW 로그인, 첫 로그인 비밀번호 변경, 5회 실패 잠금(`PWD.LOCK_COUNT`)과 관리자 해제.
 - [ ] 협력사 전용 로그인(`/Account/PartnerLogin`): 협력사 성공, 본사 계정 거절, 2단계 인증(인증 앱, 이메일 인증번호).
 - [ ] AD 로그인(회사 PC, AD를 쓰는 업무만): 사번 로그인, `AUTH.AD_MFA` 설정대로 MFA, AD 서버가 안 될 때 안내 문구.
-- [ ] SSO 로그인(SSO를 쓰는 업무만, 실제 Entra 테넌트): [보안 반영](../security/apply-to-business-repos.md) 13-3의 확인 항목.
+- [ ] SSO 로그인(SSO를 쓰는 업무만, 실제 Entra 테넌트): [보안 반영](../security/apply-to-business-repos.md) 13-4의 확인 항목.
 - [ ] 로그인 요청 본문에 ID·비밀번호 평문이 없다(개발자 도구 네트워크 탭, `Enc` 필드).
 - [ ] 브라우저 A에서 로그인한 세션 쿠키를 다른 브라우저 B에 복사하면 B는 로그인 화면으로 가고, 접속기록에 `HIJACK` 종료가 남는다(`SESSION.BIND_UA`).
 - [ ] 같은 PC에서 사용자 1로 화면을 연 뒤 다른 탭에서 사용자 2로 다시 로그인하면, 첫 탭의 다음 저장·조회가 "사용자가 바뀌었습니다" 안내 후 새로 고침된다(409 `MSG.USER_CHANGED`).

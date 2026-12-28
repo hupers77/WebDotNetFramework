@@ -135,7 +135,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `JOB_STAT` | 배치 실행 결과 | RUNNING, SUCCESS, FAILED, SKIPPED |
 | `JOB_RUN_TYPE` | 배치 실행 구분 | SCHEDULE: 예약, MANUAL: 수동 |
 | `MSG_CHANNEL` | 알림 채널 | PORTAL: 포털 알림, MAIL: 메일 |
-| `LOGIN_RESULT` | 로그인 결과·세션 종료 사유 | SUCCESS, FAIL\_PWD(없는 ID 포함), FAIL\_LOCKED, FAIL\_EXPIRED, FAIL\_MFA, FAIL\_IP, FAIL\_DUP: 중복 로그인 거부, LOGOUT, KICKED: 중복 로그인 종료, TIMEOUT: 비활동 만료, DISABLED: 로그인 중 계정 잠김·만료, PWD\_CHANGED: 다른 곳에서 비밀번호 변경, MFA\_REQUIRED: 2단계 인증 정책 변경, MAINTENANCE: 점검 모드 거부·종료 |
+| `LOGIN_RESULT` | 로그인 결과·세션 종료 사유 | SUCCESS, FAIL\_PWD(없는 ID 포함), FAIL\_LOCKED, FAIL\_EXPIRED, FAIL\_MFA, FAIL\_IP, FAIL\_DUP: 중복 로그인 거부, FAIL\_METHOD: ID/PW 로그인을 막아 둔 계정, LOGOUT, KICKED: 중복 로그인 종료, TIMEOUT: 비활동 만료, DISABLED: 로그인 중 계정 잠김·만료, PWD\_CHANGED: 다른 곳에서 비밀번호 변경, MFA\_REQUIRED: 2단계 인증 정책 변경, MAINTENANCE: 점검 모드 거부·종료 |
 | `ICON` | 메뉴 아이콘 | home, user, board, chart, report, setting, link 등 (자체 SVG 아이콘 세트 이름) |
 
 업무 코드(직급, 직책, 거래처 유형 등)는 업무 개발 단계에서 `SYSTEM_YN = 'N'`으로 추가합니다.
@@ -153,6 +153,8 @@ Oct 21, 2026 · @사랑나무아빠
 | `AUTH.SYSTEM_LOGIN_IDS` | sysadmin | STRING | N | 화면 로그인을 허용하는 시스템 유형 계정 ID (쉼표로 구분, 비우면 모두 거부) |
 | `AUTH.AD_MFA` | Y | BOOL | N | AD(외부 검증기)로 로그인한 사용자의 2단계 인증 (관리자 역할은 `AUTH.ADMIN_MFA`가 따로 적용) |
 | `AUTH.SSO_MFA` | Y | BOOL | N | SSO(Entra ID 등)로 로그인한 사용자의 포털 2단계 인증. SSO에서 2단계 인증을 강제할 때만 N (관리자 역할은 `AUTH.ADMIN_MFA`가 따로 적용) |
+| `AUTH.FORM_LOGIN` | ALL | STRING | N | ID/PW 로그인 범위. ALL: 모두, SYSTEM_ONLY: AUTH.SYSTEM_LOGIN_IDS의 계정만(나머지는 SSO). SYSTEM_ONLY로 바꾸기 전에 SSO 로그인과 비상용 계정 로그인을 먼저 확인 |
+| `AUTH.PARTNER_LOGIN` | Y | BOOL | N | 협력사 전용 로그인 화면 사용. N은 화면만 닫으며 협력사 계정은 일반 로그인 화면으로 들어올 수 있음(완전히 막으려면 AUTH.FORM_LOGIN = SYSTEM_ONLY) |
 | `AUTH.PARTNER_EMAIL_OTP` | Y | BOOL | N | 협력사 2단계 인증에 이메일 인증번호 허용 |
 | `AUTH.ADMIN_EMAIL_OTP` | N | BOOL | N | 관리자 역할 2단계 인증에 이메일 인증번호 허용 |
 | `AUTH.MFA_ENROLL_EMAIL` | Y | BOOL | N | 인증 앱 첫 등록 전에 이메일 인증번호로 본인 확인 (이메일이 있는 계정, `MAIL.ENABLED`가 Y일 때만) |
@@ -192,6 +194,7 @@ Oct 21, 2026 · @사랑나무아빠
 | `MAIL.FROM_NAME` | (입력) | STRING | N | 보내는 사람 표시 이름 (템플릿에 따로 정하지 않았을 때) |
 | `MAIL.ALLOW_USER_FROM` | N | BOOL | N | 보내는 사용자의 이메일을 보내는 주소로 사용 (메일 서버가 허용해야 함. N이면 `MAIL.FROM`으로 보내고 그 사용자 주소는 회신 주소) |
 | `MSG.KEEP_DAYS` | 90 | INT | N | 발송을 마친 메일 대기열 보관 기간(일) |
+| `PARTNER.JOIN_ENABLED` | Y | BOOL | N | 협력사 가입 신청 화면 사용. N이면 새 신청을 받지 않음(이미 받은 신청의 승인은 계속 가능) |
 | `PARTNER.JOIN_KEEP_DAYS` | 30 | INT | N | 처리한 가입 신청의 이메일 보관 기간(일) |
 | `PARTNER.JOIN_MAX_PENDING` | 20 | INT | N | 회사 하나의 처리 대기 가입 신청 최대 건수(넘으면 신청 거절, 2026-12 보안 점검 #29) |
 | `PARTNER.EXPIRE_NOTICE_DAYS` | 7 | INT | N | 협력사 계정 만료 사전 안내 (기한 며칠 전, 0이면 안내 안 함) |

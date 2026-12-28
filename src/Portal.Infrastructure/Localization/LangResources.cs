@@ -50,6 +50,13 @@ public sealed class LangResources(IServiceScopeFactory scopeFactory) : ICacheVer
         return result;
     }
 
+    /// <summary>등록된 문구인지 (그 언어 또는 기본 언어). 주소 등 밖에서 받은 키를 보여 주기 전에 확인한다.</summary>
+    public bool Contains(string langCd, string key)
+    {
+        var texts = _snapshot.Texts;
+        return texts.ContainsKey((langCd, key)) || texts.ContainsKey((DefaultLang, key));
+    }
+
     /// <summary>문구를 찾는다. 인자가 있으면 <c>{0}</c> 형식으로 넣는다(형식이 잘못된 문구는 인자 없이 그대로).</summary>
     public string Get(string langCd, string key, IReadOnlyList<object?> args)
     {

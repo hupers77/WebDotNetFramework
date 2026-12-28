@@ -24,14 +24,20 @@ public sealed class PasswordService(
     /// <summary>
     /// 비밀번호를 바꾼다. 같은 사용자의 다른 세션은 끊고 <paramref name="keepSessionToken"/>(지금 화면의 세션 쿠키 값)만 남긴다.
     /// </summary>
-    /// <exception cref="BizException">현재 비밀번호 불일치, 규칙 위반(첫 번째 위반), 재사용.</exception>
+    /// <exception cref="BizException">현재 비밀번호 불일치, 비밀번호가 없는 계정, 규칙 위반(첫 번째 위반), 재사용.</exception>
     public async Task ChangeAsync(string currentPassword, string newPassword, string? keepSessionToken, CancellationToken cancellationToken = default)
     {
         var userId = currentUser.UserId ?? throw new BizException(MessageKeys.Forbidden);
         var history = await sp.QueryAsync<PasswordHistoryRow>(AuthSp.PasswordHistory, null, cancellationToken);
 
         var current = history.FirstOrDefault(h => h.SeqNo == 0);
-        if (current is null || !hasher.Verify(currentPassword, current.PwdHash, current.PwdSalt))
+        if (current is null)
+        {
+            // SSO·AD 전용 계정은 바꿀 비밀번호가 없다. 틀린 것이 아니므로 실패 횟수에 넣지 않는다
+            throw new BizException(PasswordMessageKeys.NotSet);
+        }
+
+        if (!hasher.Verify(currentPassword, current.PwdHash, current.PwdSalt))
         {
             // 열려 있는 화면에서 현재 비밀번호를 계속 넣어 보지 못하게 로그인 실패와 같은 횟수로 센다. 잠기면 다음 요청에서 세션도 끝난다
             var failed = await sp.QuerySingleAsync<LoginFailResult>(

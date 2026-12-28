@@ -125,13 +125,19 @@ body.auth { min-height: 100vh; display: flex; align-items: center; justify-conte
 .auth-brand-tag { margin: 0; opacity: .85; }
 .auth-box { padding: 2.5rem 2.25rem; }
 .auth-box h1 { font-size: 1.5rem; margin-bottom: 1.25rem; }
+.login-methods { display: flex; flex-direction: column; gap: .5rem; max-width: 24rem; }
+.login-methods a.button { min-height: 2.75rem; font-size: 1rem; }
+.login-or { display: flex; align-items: center; gap: .75rem; max-width: 24rem; margin: 1rem 0 .25rem; color: var(--fw-muted); font-size: .875rem; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--fw-border); }
+.login-other { max-width: 24rem; margin-top: 1rem; }
+.login-other summary { cursor: pointer; font-size: .9rem; color: var(--fw-muted); }
 .login-switch, .login-join { font-size: .9rem; margin: .75rem 0 0; }
 .login-switch + .login-join { margin-top: .4rem; }
 .login-lang { margin-top: 1.5rem; display: flex; gap: .5rem; align-items: center; font-size: .875rem; color: var(--fw-muted); }
 .login-lang select { min-height: 2rem; padding: .2rem .5rem; }
 .form { display: flex; flex-direction: column; gap: .35rem; max-width: 24rem; }
 .form label { font-weight: 500; font-size: .9rem; margin-top: .4rem; }
-.form button.primary { margin-top: 1rem; min-height: 2.75rem; font-size: 1rem; }
+.form button[type="submit"] { margin-top: 1rem; min-height: 2.75rem; font-size: 1rem; }
 @media (max-width: 768px) {
     .auth-wrap { grid-template-columns: 1fr; min-height: 0; }
     .auth-brand { flex-direction: row; align-items: center; padding: 1.25rem 1.5rem; }

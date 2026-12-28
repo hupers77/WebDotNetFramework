@@ -79,6 +79,9 @@ public sealed class PortalWebFactory : WebApplicationFactory<Program>
 
     public FakePortalConfig Config { get; } = new FakePortalConfig().Set("AUTH.LOGIN_RATE_PER_MIN", "1000");
 
+    /// <summary>로그인 화면 SSO 버튼 (기본 꺼짐).</summary>
+    public FakeLoginMethod LoginMethod { get; } = new();
+
     /// <summary>화면에 쓰는 몇 개 문구 (나머지는 키가 그대로 보인다).</summary>
     public static readonly (string Lang, string Key, string Text)[] Texts =
     [
@@ -86,13 +89,14 @@ public sealed class PortalWebFactory : WebApplicationFactory<Program>
         ("en", "MSG.FORBIDDEN", "You do not have permission."),
         ("ko", "MSG.LOGIN_REQUIRED", "로그인이 필요합니다."),
         ("ko", "MSG.LOGIN_FAILED", "ID 또는 비밀번호가 올바르지 않습니다."),
+        ("ko", "SSO.NOT_LINKED", "연결되지 않은 계정입니다."),
         ("ko", "MSG.DUP_CODE", "이미 사용 중인 코드입니다."),
         ("ko", "MSG.SYSTEM_ERROR", "일시적인 오류가 발생했습니다."),
         ("ko", "VAL.MAX_LENGTH", "{0}은(는) {1}자 이하로 입력하세요."),
     ];
 
     /// <summary>세션을 만들고 쿠키에 넣을 토큰을 돌려준다. <paramref name="funcs"/>는 <c>"PROGRAM:FUNC"</c> 형식.</summary>
-    public string SignIn(string userId, string[] funcs, string langCd = "ko", bool passwordChangeRequired = false, string[]? roles = null, string userTypeCd = "EMP")
+    public string SignIn(string userId, string[] funcs, string langCd = "ko", bool passwordChangeRequired = false, string[]? roles = null, string userTypeCd = "EMP", bool hasPassword = true)
     {
         var (token, hash) = SessionToken.Create();
         _sessions[hash] = new SessionUser
@@ -104,6 +108,7 @@ public sealed class PortalWebFactory : WebApplicationFactory<Program>
             LangCd = langCd,
             PwdChgReqYn = passwordChangeRequired ? "Y" : "N",
             PwdChgDt = DateTime.UtcNow,
+            HasPwdYn = hasPassword ? "Y" : "N",
             ExpireDt = DateTime.UtcNow.AddMinutes(30),
         };
         _permissions[userId] = (roles ?? ["EMP_USER"], funcs);
@@ -165,6 +170,7 @@ public sealed class PortalWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<Portal.Infrastructure.Files.IFileStorage>(Files);
             services.RemoveAll<Portal.Infrastructure.Pdf.IPdfConverter>();
             services.AddSingleton<Portal.Infrastructure.Pdf.IPdfConverter>(Pdf);
+            services.AddSingleton<ILoginMethodProvider>(LoginMethod);
             services.RemoveAll<IHostedService>();
             services.AddHostedService<Portal.Infrastructure.Caching.CacheVersionMonitor>();
             services.AddControllersWithViews().AddApplicationPart(typeof(PortalWebFactory).Assembly);
@@ -187,4 +193,14 @@ public sealed class PortalWebFactory : WebApplicationFactory<Program>
             Array.Empty<UserProgramFunc>(),
         ];
     }
+}
+
+/// <summary>켜고 끌 수 있는 SSO 버튼.</summary>
+public sealed class FakeLoginMethod : ILoginMethodProvider
+{
+    public bool Enabled { get; set; }
+
+    public string LabelKey => "SSO.BUTTON";
+
+    public string StartUrl { get; set; } = "/test-sso/start";
 }
