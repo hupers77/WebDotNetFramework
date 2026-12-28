@@ -10,6 +10,7 @@
 // - fw.format.dateTime: 서버의 UTC 일시를 사용자 언어 형식·브라우저 시간대로 보여 준다. fw.format.shortDate: 목록용 짧은 일시
 //   (오늘이면 시:분, 아니면 연-월-일). fw.format.isRecent: 최근 글 표시(N)용. fw.format.fileSize: 파일 크기.
 // - fw.icon: 아이콘 모음(img/icons.svg)의 아이콘 SVG 요소. 서버 화면은 <fw-icon name="..." />을 쓴다.
+// - <a data-tab="Y">: 탭 안 화면의 링크를 새 탭으로 연다. 탭을 쓰지 않는 설정이면 보통 링크다.
 // - 편집 그리드는 fw-grid.js(Grid), 첨부는 fw-file.js(FileBox)를 불러 쓴다.
 
 const meta = (name) => document.querySelector(`meta[name="${name}"]`)?.content ?? '';
@@ -345,6 +346,31 @@ document.addEventListener('click', (e) => {
     const button = e.target instanceof Element ? e.target.closest('button[data-report]') : null;
     if (button) {
         issueReport(button);
+    }
+});
+
+/** 탭 안 화면이면 바깥 셸(fwShell). 셸이 없거나 다른 사이트가 감싸고 있으면 null. */
+function outerShell() {
+    try {
+        return window.top !== window && typeof window.top.fwShell?.openUrl === 'function' ? window.top.fwShell : null;
+    } catch {
+        return null;
+    }
+}
+
+// 탭 안 화면의 <a data-tab="Y">: 지금 화면을 그대로 두고 새 탭으로 연다(Ctrl·Shift·가운데 버튼, 다른 사이트, target 링크는 브라우저 기본 동작).
+// 셸 화면의 링크는 fw-shell.js가 맡는다. 업무 스크립트가 document에서 먼저 처리한 클릭을 또 열지 않게 window에서 마지막에 받는다.
+window.addEventListener('click', (e) => {
+    const link = e.target instanceof Element ? e.target.closest('a[data-tab="Y"][href]') : null;
+    if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey
+        || (link.target && link.target !== '_self') || link.origin !== window.location.origin) {
+        return;
+    }
+
+    const shell = outerShell();
+    if (shell) {
+        e.preventDefault();
+        shell.openUrl(link.pathname + link.search + link.hash, link.textContent.trim() || link.getAttribute('aria-label') || '');
     }
 });
 

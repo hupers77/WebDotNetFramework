@@ -51,6 +51,6 @@
     </form>
     @if (Context.Features.Get<Portal.Framework.Web.Context.PortalUserFeature>()?.User.HasPwdYn != "N")
     {
-        <p><a asp-controller="My" asp-action="Password">@L["BTN.CHANGE_PASSWORD"]</a></p>
+        <p><a asp-controller="My" asp-action="Password" data-tab="Y">@L["BTN.CHANGE_PASSWORD"]</a></p>
     }
 </section>

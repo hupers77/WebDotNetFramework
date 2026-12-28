@@ -223,6 +223,8 @@ Microsoft .NET 기본 명명 규칙을 따르고, 여기서 정한 규칙은 `.e
 - 화면당 JS 파일 하나(`wwwroot/js/<모듈>/<화면>.js`), ES 모듈 형식. 외부 라이브러리를 화면에서 직접 불러오지 않습니다.
 - 인라인 `<script>`와 `onclick=` 속성은 CSP에서 차단되므로 쓰지 않습니다. 이벤트는 `addEventListener`로 겁니다.
 - 서버 호출은 `fw.ajax`만 씁니다(CSRF, 로딩, 오류 처리 자동). `fetch` 직접 호출 금지. 401이면 로그인 화면으로 이동하고 403이면 권한 안내를 띄우므로, 화면은 `result.success`만 보고 처리합니다.
+- 다른 화면을 새 탭으로 열 때는 링크에 `data-tab="Y"`를 붙입니다: `<a href="~/Gat/Order/Detail/1" data-tab="Y">`. JS로 만든 링크는 `a.dataset.tab = 'Y'`입니다. 같은 사이트 주소만 탭으로 열리고, Ctrl·Shift 클릭과 `UI.TAB_MODE`=N에서는 보통 링크처럼 동작합니다. 업무 스크립트가 `preventDefault()`로 이미 처리한 클릭은 건드리지 않습니다.
+- JS에서 직접 열 때는 `window.top.fwShell?.openUrl(주소, 제목)`을 씁니다. 같은 주소의 탭이 있으면 그 탭을 보여 주기만 합니다. 다시 불러와야 하면 `openUrl(주소, 제목, { reload: true })`를 씁니다(그 탭에서 입력 중이던 내용은 사라질 수 있음).
 - 문구 묶음은 비동기로 읽으므로 `fw.t`는 `await fw.ready` 이후에 씁니다. 짧은 안내는 `fw.notify(문구)`를 씁니다(셸 하단 안내 영역, 스크린리더가 읽음).
 - 사용자 데이터는 `textContent` 또는 그리드 컴포넌트로만 넣고 `innerHTML`에 직접 넣지 않습니다.
 - 메시지는 `fw.t('MSG.SAVED')`, 확인창은 `await fw.dialog.confirm(fw.t('CNF.SAVE'))`, 사유 같은 입력은 `await fw.dialog.prompt(문구, { label })`(취소하면 `null`)를 씁니다(브라우저 `confirm()`·`prompt()` 금지). 날짜·숫자 표시용 `fw.format`은 조회형 화면 작업에서 추가합니다.

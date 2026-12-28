@@ -104,6 +104,7 @@ public sealed class StandardScreensTests : IClassFixture<PortalWebFactory>
         Assert.DoesNotContain("data-func=\"UPDATE\"", reader.Body, StringComparison.Ordinal);
         Assert.Contains("data-func=\"UPDATE\"", updater.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("이메일", updater.Body, StringComparison.Ordinal);
+        Assert.Contains("data-tab=\"Y\" href=\"/My/Password\"", updater.Body, StringComparison.Ordinal); // 내 정보를 그대로 두고 새 탭으로
     }
 
     [Fact]
