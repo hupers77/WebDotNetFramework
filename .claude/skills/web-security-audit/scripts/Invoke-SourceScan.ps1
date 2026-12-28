@@ -127,6 +127,12 @@ $rules = @(
     # --- 정규식 서비스 거부 (KISA 종료되지 않는 반복문)
     @{ Id='REDOS';         Cat='종료되지 않는 반복문(ReDoS)'; Ju='-'; Sev='확인'; Ext='cs,vb,java,kt,js,ts,py,php'; Pat='\((?:[^()\r\n]|\\.)*[+*]\??\)[+*{]'; Need='(?i)regex|regexp|pattern|preg_|re\.(compile|match|search|sub|findall)|GeneratedRegex|/[gimsuy]*\s*[,;)]'; Hint='중첩 반복 정규식. 긴 입력으로 시간 측정, 시간 제한(MatchTimeout) 확인' }
 
+    # --- 행 버전 비교의 NULL 통과 (KISA 경쟁조건)
+    @{ Id='SQL-NULL-ROWVER'; Cat='경쟁조건(TOCTOU)'; Ju='13'; Sev='확인'; Ext='sql'; Pat='(?i)^(?!\s*--)(?!.*\bIS\s+NULL\b).*(ROW_?VER\w*|_VER)\]?\s*(<>|!=)'; Hint='행 버전이 NULL이면 비교가 참이 아니어서 검사를 통과. 같은 조건에 IS NULL 거부가 있는지' }
+
+    # --- 외부 인증의 평문 전송
+    @{ Id='LDAP-PLAIN';    Cat='암호화되지 않은 중요정보'; Ju='17'; Sev='확인'; Ext="$code,$cfg"; Pat='(?i)ldap://|AuthType\s*=\s*AuthType\.Basic|SecureSocketLayer\s*=\s*false|"UseSsl"\s*:\s*false'; Hint='LDAP 단순 바인딩. TLS(LDAPS·StartTLS)가 켜지는지 기본값·설정 확인' }
+
     # --- 개인정보 항목 (암호화 확인)
     @{ Id='PII-COLUMN';    Cat='암호화되지 않은 중요정보'; Ju='-'; Sev='확인'; Ext='sql,cs,vb,java,kt,xml,php,py'; Pat='(?i)\b(jumin\w*|rrn|resident_?(no|num)|ssn|passport_?no|driver_?licen[cs]e\w*|card_?no|account_?no|bank_?account)\b|주민(등록)?번호|여권번호|운전면허|계좌번호|카드번호'; Hint='고유식별정보·금융정보. 저장한다면 암호화·마스킹·접근 기록' }
 )
