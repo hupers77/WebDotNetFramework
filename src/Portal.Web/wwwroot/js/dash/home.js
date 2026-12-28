@@ -30,6 +30,7 @@ function link(text, url, className) {
 
     const a = element('a', className, text);
     a.href = url;
+    a.dataset.tab = 'Y'; // 대시보드를 그대로 두고 새 탭으로 연다
     return a;
 }
 

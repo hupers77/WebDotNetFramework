@@ -362,10 +362,14 @@ class Tabs {
         return [...this.tabs.values()].find((t) => t.button.getAttribute('aria-selected') === 'true');
     }
 
-    open(url, title, menuId) {
+    open(url, title, menuId, { reload = false } = {}) {
         const key = tabKey(url);
         if (this.tabs.has(key)) {
             this.activate(key);
+            if (reload) {
+                this.reload(key, url);
+            }
+
             return;
         }
 
@@ -424,6 +428,17 @@ class Tabs {
 
         this.tabs.set(key, { key, url, menuId, button, wrap, panel, frame, used: 0 });
         this.activate(key);
+    }
+
+    // 이미 열린 탭에 이 주소를 다시 불러온다 (탭 안에서 다른 화면으로 옮겨 갔어도 요청한 주소로)
+    reload(key, url) {
+        const loc = this.tabs.get(key).frame.contentWindow.location;
+        const target = new URL(tabUrl(url), window.location.origin);
+        const sameDocument = target.hash !== '' && loc.pathname + loc.search === target.pathname + target.search;
+        loc.replace(target.href);
+        if (sameDocument) {
+            loc.reload(); // 해시만 다른 주소로의 이동은 화면을 다시 불러오지 않는다
+        }
     }
 
     activate(key) {
@@ -591,12 +606,13 @@ function initSession() {
 }
 
 // ---------- 탭으로 화면 열기 (탭 안 화면에서 window.top.fwShell.openUrl) ----------
-function openUrl(url, title) {
+// 같은 주소의 탭이 있으면 그 탭을 보여 준다. options.reload가 true면 그 탭을 다시 불러온다(저장한 뒤 목록을 새로 볼 때).
+function openUrl(url, title, options) {
     const menuId = findMenuByUrl(url);
     const label = menuId ? $(`a.menu-label[data-menu-id="${menuId}"]`, tree)?.textContent.trim() : '';
     rememberRecent(menuId);
     if (tabs) {
-        tabs.open(url, label || title, menuId);
+        tabs.open(url, label || title, menuId, options);
     } else {
         window.location.assign(url);
     }

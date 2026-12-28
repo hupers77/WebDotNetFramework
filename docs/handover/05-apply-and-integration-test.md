@@ -122,6 +122,7 @@ git grep -n -E "CREATE (OR ALTER )?PROCEDURE \[?FW\]?\." -- 'db/Portal.Database'
 | `fw-v1.20.0` | 없음 | 없음(테스트만) | 단위 테스트 `SpSecurityRuleTests`에 걸린 업무 SP를 고치거나 이유를 적음 | 같은 곳 12장 |
 | `fw-v1.20.1` | 없음 | 없음(점검 도구만) | 업무 저장소에서 `/web-security-audit`로 업무 영역을 한 번 점검(8-7) | 같은 곳 6장 |
 | `fw-v1.21.0` | 있음 | 로그인·비밀번호 변경 뷰 복사본이 있으면 교체(DB 먼저 또는 함께) | SSO를 쓰는 저장소만: `IExternalSignIn`으로 로그인 마무리, `ILoginMethodProvider`로 버튼 등록, `AUTH.SSO_MFA`·`AUTH.FORM_LOGIN` 결정. 안 쓰면 할 일 없음 | 같은 곳 13장 |
+| `fw-v1.22.0` | 없음 | 없음 | 새 탭으로 열 업무 링크에 `data-tab="Y"`. 같은 일을 하던 업무 스크립트는 정리(선택) | README, [개발 가이드](../dev-guide.md) 5장 |
 
 깨지는 변경을 한 번에 찾는 명령(업무 코드에서 결과가 있으면 고침):
 
