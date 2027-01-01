@@ -131,7 +131,7 @@ Controller에는 업무 로직을 두지 않습니다. 사용자 ID·언어·IP�
 **엑셀 업로드**: 내려받은 엑셀을 그대로 업로드 양식으로 씁니다(같은 컬럼 정의를 내보내기와 업로드가 함께 씁니다). 순서는 양식 받기 → 입력 → 업로드(미리보기) → 그리드 확인 → 저장입니다.
 
 1. 버튼은 `<fw-button func="UPLOAD" text-key="BTN.UPLOAD">`과 숨긴 `<input type="file" accept=".xlsx">`로 그리고, `fw.upload(url, file)`로 올립니다.
-2. Action은 `[HttpPost, Func(FuncCodes.Upload)]`로 열고 `IFormFile` 크기를 `FILE.MAX_SIZE_MB`로 확인합니다. Service는 `ExcelReader.Read(stream, 최대행수)`로 첫 시트를 읽습니다. 형식이 아닌 파일, 행 수 초과, DOCTYPE(DTD)이 든 XML 파트가 있는 파일은 업무 오류가 됩니다. 엑셀 파일은 다른 라이브러리로 직접 열지 말고 `ExcelReader`를 씁니다.
+2. Action은 `[HttpPost, Func(FuncCodes.Upload)]`로 열고 `IFormFile` 크기를 `FILE.MAX_SIZE_MB`로 확인합니다. Service는 `ExcelReader.Read(stream, 최대행수)`로 첫 시트를 읽습니다. 형식이 아닌 파일, 행 수 초과, 200열(`ExcelReader.MaxColumns`, 서식만 있는 빈 칸도 셈) 초과, 압축을 푼 크기 20MB(`MaxUncompressedBytes`) 초과, 내용이 지나치게 많은 파일(XML 태그 100만 개, 약 25만 칸), DOCTYPE(DTD)이 든 XML 파트가 있는 파일은 업무 오류가 됩니다. 엑셀 파일은 다른 라이브러리로 직접 열지 말고 `ExcelReader`를 씁니다.
 3. Service는 머리글을 양식과 맞춰 보고(모르는 머리글이면 `MSG.EXCEL_HEADER_MISMATCH`), 행마다 저장 검증과 같은 규칙으로 검사해 **추가(I)·수정(U) 행과 행별 오류**를 돌려줍니다. 미리보기는 저장하지 않습니다.
 4. 화면은 `grid.applyChanges(rows, 키필드)`로 행을 그리드에 반영하고 오류 목록을 보여 줍니다. 사용자가 확인한 뒤 저장 버튼으로 저장하며, 저장 Action이 행 상태별 권한과 값을 다시 검사합니다.
 
@@ -450,7 +450,7 @@ MR을 올릴 때 아래 체크리스트를 MR 본문에 붙이고 해당 항목�
 | Portal.Worker 설치 | 웹과 같은 연결 문자열, Data Protection 키 폴더(`Portal:DataProtection:KeyPath`), 첨부 저장소(`Portal:File:StorageRoot`)를 `appsettings.Production.json`에 넣고 `sc.exe create PortalWorker binPath= "...\Portal.Worker.exe" start= delayed-auto`로 서비스를 등록합니다. 시간대는 `Portal:Scheduler:TimeZone`(기본 Asia/Seoul) | 없음 |
 | 외부 API 클라이언트 추가 | 연계 관리 > API 클라이언트 (비밀값은 발급 시 1회만 표시) | 없음 |
 | 새 언어 추가 | `TB_LANG`에 행 추가 → 다국어 관리에서 엑셀로 일괄 번역 입력 | 없음 |
-| 새 설정 키 필요 | `ConfigKeys`에 상수 추가 + `db/seed`에 기본값 + 초기 데이터 정의서 갱신 | 있음 |
+| 새 설정 키 필요 | `ConfigKeys`에 상수 추가 + `db/seed`에 기본값 + 초기 데이터 정의서 갱신. 업무 저장소의 키는 `BIZ.`으로 시작하게 짓고(예: `BIZ.SPC.ALERT_DAYS`) 업무 상수 클래스와 업무 시드에만 추가(`ConfigKeys`는 고치지 않음) | 있음 |
 | 비밀값 설정 (SMTP·AD 계정 비밀번호 등) | 설정 관리에서 새 값을 입력하면 Data Protection(`ISecretProtector`)으로 암호화해 저장합니다. 화면·이력·감사 로그에는 값이 남지 않고, 키 폴더(`Portal:DataProtection:KeyPath`)를 잃으면 다시 입력해야 합니다. 코드에서는 `IPortalConfig.GetProtected(키)`로 보호된 문자열을 받아 `ISecretProtector.Unprotect`로 풉니다(`GetString`은 비밀값에 예외) | 없음 |
 | 협력사 계정 발급 | 회사 관리에 협력사(사업자등록번호, 계약 종료일)를 먼저 등록합니다. 협력사 담당자가 로그인 화면의 "가입 신청"에서 신청하면 시스템 관리 > 협력사 계정 승인에서 승인하거나 사유를 적어 반려합니다. 승인하면 협력사 사용자 역할이 부여되고, 계정 사용 기한은 회사 계약 종료일입니다 | 없음 |
 | 협력사 전용 로그인 주소 | 협력사 직원에게는 `/Account/PartnerLogin`을 안내합니다(ID/PW + 2단계 인증 + 가입 신청 링크). 이 화면은 협력사 계정만 통과시키고 본사 계정으로 들어오면 비밀번호 오류와 같은 메시지로 거절하며(실패 횟수에는 합산), 본사 로그인 화면에도 협력사 로그인 링크가 있습니다. AD SSO 적용 전까지 본사 화면(`/Account/Login`)은 협력사 계정도 받습니다 | 없음 |

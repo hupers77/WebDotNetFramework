@@ -53,7 +53,7 @@ public sealed class CompanySearch
     public string? UseYn { get; set; }
 
     /// <summary>쪽 번호.</summary>
-    [Range(1, int.MaxValue, ErrorMessage = "MSG.INVALID_INPUT")]
+    [Range(1, 100000, ErrorMessage = "MSG.INVALID_INPUT")]
     public int PageNo { get; set; } = 1;
 }
 

@@ -37,16 +37,23 @@ public static class ExcelMessageKeys
 }
 
 /// <summary>
-/// 엑셀(xlsx) 읽기 (엑셀 업로드 표준 화면 8). 첫 시트만 흘려 읽고(SAX), 행 수·파트 크기에 한도를 둔다(압축 폭탄 방지).
+/// 엑셀(xlsx) 읽기 (엑셀 업로드 표준 화면 8). 첫 시트만 칸 단위로 흘려 읽고(SAX),
+/// 행 수·열 수·압축을 푼 크기에 한도를 둔다(작은 파일로 서버 메모리를 다 쓰게 하는 공격 방지).
 /// 수식 칸은 수식이 아니라 저장된 결과 값만 읽는다. 날짜 서식 칸은 <c>yyyy-MM-dd</c>(시각이 있으면 <c>yyyy-MM-dd HH:mm</c>)로 바꾼다.
 /// </summary>
 public static class ExcelReader
 {
-    /// <summary>파트 하나의 최대 글자 수 (압축을 풀었을 때 크기 한도).</summary>
-    private const long MaxCharactersInPart = 50_000_000;
+    /// <summary>
+    /// 읽을 수 있는 열 수 한도이자 한 행의 칸 수 한도. 넘으면 빈 칸을 만들기 전에 <see cref="ExcelMessageKeys.Invalid"/>로 거절한다.
+    /// </summary>
+    public const int MaxColumns = 200;
+
+    /// <summary>압축을 푼 전체 크기 한도(바이트). 그림 등 읽지 않는 파트도 더한다.</summary>
+    public const long MaxUncompressedBytes = 20L * 1024 * 1024;
 
     /// <summary>
-    /// 첫 시트를 읽는다. 파일 형식이 아니면 <see cref="ExcelMessageKeys.Invalid"/>, 행이 <paramref name="maxRows"/>보다 많으면
+    /// 첫 시트를 읽는다. 파일 형식이 아니면 <see cref="ExcelMessageKeys.Invalid"/>, 열이 <see cref="MaxColumns"/>개를 넘거나
+    /// 압축을 푼 크기가 <see cref="MaxUncompressedBytes"/>를 넘어도 같다. 행이 <paramref name="maxRows"/>보다 많으면
     /// <see cref="ExcelMessageKeys.TooManyRows"/> 업무 오류. 스트림은 위치를 옮길 수 있어야 한다.
     /// </summary>
     public static ExcelTable Read(Stream content, int maxRows)
@@ -58,15 +65,17 @@ public static class ExcelReader
         }
 
         content.Position = 0;
+        RejectTooLarge(content);
+        content.Position = 0;
         RejectDtd(content);
         content.Position = 0;
         try
         {
-            using var document = SpreadsheetDocument.Open(content, false, new OpenSettings { MaxCharactersInPart = MaxCharactersInPart });
+            using var document = SpreadsheetDocument.Open(content, false, new OpenSettings { MaxCharactersInPart = MaxUncompressedBytes });
             var workbook = document.WorkbookPart ?? throw new BizException(ExcelMessageKeys.Invalid);
             var first = workbook.Workbook?.Sheets?.Elements<Sheet>().FirstOrDefault()?.Id?.Value ?? throw new BizException(ExcelMessageKeys.Invalid);
             var sheet = (WorksheetPart)workbook.GetPartById(first);
-            var shared = workbook.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>().Select(i => i.InnerText).ToArray() ?? [];
+            var shared = SharedStrings(workbook.SharedStringTablePart);
             var dateStyles = DateStyles(workbook.WorkbookStylesPart?.Stylesheet);
             return ReadSheet(sheet, shared, dateStyles, maxRows);
         }
@@ -76,8 +85,51 @@ public static class ExcelReader
         }
     }
 
+    /// <summary>
+    /// 압축을 푼 내용의 XML 태그('&lt;') 수 한도. 20MB 안에서도 빈 요소 수백만 개면 개체로 바꿀 때 메모리를 1GB 가까이 쓴다.
+    /// 값이 있는 칸 하나가 태그 4개 정도라 약 25만 칸까지 읽는다.
+    /// </summary>
+    internal const int MaxTags = 1_000_000;
+
     /// <summary>파일 안 XML 묶음 수 한도 (보통 엑셀 파일은 수십 개).</summary>
     private const int MaxEntries = 10_000;
+
+    /// <summary>
+    /// 압축을 푼 전체 크기나 태그 수가 한도를 넘으면 거절한다. 파트 확장자는 믿지 않고 모두 센다. 파일에 적힌 크기는 속일 수 있으므로 실제로 풀면서 세고, 넘는 순간 멈춘다.
+    /// </summary>
+    internal static void RejectTooLarge(Stream content)
+    {
+        try
+        {
+            using var zip = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+            if (zip.Entries.Count > MaxEntries)
+            {
+                throw new BizException(ExcelMessageKeys.Invalid);
+            }
+
+            var buffer = new byte[81920];
+            var total = 0L;
+            var tags = 0;
+            foreach (var entry in zip.Entries)
+            {
+                using var part = entry.Open();
+                int read;
+                while ((read = part.Read(buffer)) > 0)
+                {
+                    total += read;
+                    tags += buffer.AsSpan(0, read).Count((byte)'<');
+                    if (total > MaxUncompressedBytes || tags > MaxTags)
+                    {
+                        throw new BizException(ExcelMessageKeys.Invalid);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            throw new BizException(ExcelMessageKeys.Invalid);
+        }
+    }
 
     /// <summary>
     /// DOCTYPE(DTD)이 든 XML·관계(.rels) 파트가 있으면 거절한다 (2026-12 보안 점검 #22, XXE).
@@ -91,7 +143,7 @@ public static class ExcelReader
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
-            MaxCharactersInDocument = MaxCharactersInPart,
+            MaxCharactersInDocument = MaxUncompressedBytes,
             CloseInput = true,
         };
 
@@ -125,33 +177,68 @@ public static class ExcelReader
         }
     }
 
-    private static ExcelTable ReadSheet(WorksheetPart sheet, string[] shared, HashSet<uint> dateStyles, int maxRows)
+    /// <summary>공유 문자열을 하나씩 흘려 읽는다. 여러 칸이 같은 글자를 가리켜도 복사하지 않게 공백은 여기서 한 번만 없앤다.</summary>
+    private static List<string> SharedStrings(SharedStringTablePart? part)
+    {
+        var result = new List<string>();
+        if (part is null)
+        {
+            return result;
+        }
+
+        using var reader = OpenXmlReader.Create(part);
+        while (reader.Read())
+        {
+            if (reader.ElementType == typeof(SharedStringItem) && reader.IsStartElement)
+            {
+                result.Add(reader.LoadCurrentElement()!.InnerText.Trim());
+            }
+        }
+
+        return result;
+    }
+
+    private static ExcelTable ReadSheet(WorksheetPart sheet, List<string> shared, HashSet<uint> dateStyles, int maxRows)
     {
         List<string>? headers = null;
         var rows = new List<ExcelRow>();
+        var values = new Dictionary<int, string?>();
+        var rowNo = 0;
+        var next = 0;
+        var cells = 0;
         using var reader = OpenXmlReader.Create(sheet);
         while (reader.Read())
         {
-            if (reader.ElementType != typeof(Row) || !reader.IsStartElement)
+            if (reader.ElementType == typeof(Row) && reader.IsStartElement)
             {
-                continue;
+                rowNo = RowNo(reader) ?? rows.Count + (headers is null ? 1 : 2);
+                values.Clear();
+                next = 0;
+                cells = 0;
             }
-
-            var row = (Row)reader.LoadCurrentElement()!;
-            var rowNo = (int)(row.RowIndex?.Value ?? (uint)(rows.Count + (headers is null ? 1 : 2)));
-            var values = new SortedDictionary<int, string?>();
-            var next = 0;
-            foreach (var cell in row.Elements<Cell>())
+            else if (reader.ElementType == typeof(Cell) && reader.IsStartElement)
             {
+                // 행 전체를 만들지 않고 칸 하나씩 읽어, 칸이 아주 많은 행도 한도에서 멈춘다
+                var cell = (Cell)reader.LoadCurrentElement()!;
                 var index = cell.CellReference?.Value is { } reference ? ColumnIndex(reference) : next;
+                if (index is < 0 or >= MaxColumns || ++cells > MaxColumns)
+                {
+                    throw new BizException(ExcelMessageKeys.Invalid);
+                }
+
                 next = index + 1;
                 values[index] = CellText(cell, shared, dateStyles);
+            }
+
+            if (reader.ElementType != typeof(Row) || !reader.IsEndElement)
+            {
+                continue;
             }
 
             if (headers is null)
             {
                 var width = values.Count == 0 ? 0 : values.Keys.Max() + 1;
-                headers = [.. Enumerable.Range(0, width).Select(i => values.GetValueOrDefault(i)?.Trim() ?? "")];
+                headers = [.. Enumerable.Range(0, width).Select(i => values.GetValueOrDefault(i) ?? "")];
                 continue;
             }
 
@@ -171,7 +258,16 @@ public static class ExcelReader
         return new ExcelTable(headers ?? [], rows);
     }
 
-    private static string? CellText(Cell cell, string[] shared, HashSet<uint> dateStyles)
+    /// <summary>행 요소의 행 번호(r). 없으면 null, 숫자가 아니면 형식 오류.</summary>
+    private static int? RowNo(OpenXmlReader reader)
+    {
+        var text = reader.Attributes.FirstOrDefault(a => a.LocalName == "r" && a.NamespaceUri.Length == 0).Value;
+        return text is null ? null
+            : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var no) ? no
+            : throw new FormatException();
+    }
+
+    private static string? CellText(Cell cell, List<string> shared, HashSet<uint> dateStyles)
     {
         var raw = cell.DataType?.Value == CellValues.InlineString ? cell.InlineString?.InnerText : cell.CellValue?.Text;
         if (raw is null)
@@ -182,7 +278,7 @@ public static class ExcelReader
         string? text;
         if (cell.DataType?.Value == CellValues.SharedString)
         {
-            text = int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < shared.Length ? shared[i] : null;
+            text = int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i < shared.Count ? shared[i] : null;
         }
         else if (cell.DataType?.Value == CellValues.Boolean)
         {
@@ -204,7 +300,7 @@ public static class ExcelReader
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 
-    /// <summary>"AB12" → 27 (0부터).</summary>
+    /// <summary>"AB12" → 27 (0부터). 열 글자가 없으면 -1, 한도를 넘는 열이면 <see cref="MaxColumns"/>(정수 넘침 방지).</summary>
     internal static int ColumnIndex(string reference)
     {
         var index = 0;
@@ -216,6 +312,10 @@ public static class ExcelReader
             }
 
             index = (index * 26) + (c - 'A' + 1);
+            if (index > MaxColumns)
+            {
+                return MaxColumns;
+            }
         }
 
         return index - 1;

@@ -97,6 +97,99 @@ public sealed class ExcelReaderTests
         ExcelReader.RejectDtd(stream);
     }
 
+    [Theory]
+    [InlineData("GS1")]
+    [InlineData("XFD1")]
+    [InlineData("ZZZZZZ1")]
+    [InlineData("ZZZZZZZZZZZZZZZZ1")]
+    [InlineData("1")]
+    public void 열한도를_넘거나_열글자가없는_칸주소는_빈칸을만들지않고_업무오류(string reference)
+    {
+        // 머리글 한 칸을 먼 열에 적은 작은 파일이 빈 칸 수억 개를 만들게 했다 (2027-01 보안 수정)
+        using var stream = Build(new Row(Shared("A1", 0), Shared(reference, 1)) { RowIndex = 1 });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var ex = Assert.Throws<BizException>(() => ExcelReader.Read(stream, 10));
+
+        Assert.Equal(ExcelMessageKeys.Invalid, ex.MessageKey);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000_000);
+    }
+
+    [Fact]
+    public void 마지막으로_허용하는_열까지는_읽는다()
+    {
+        // GR = 200번째 열
+        using var stream = Build(new Row(Shared("A1", 0), Shared("GR1", 1)) { RowIndex = 1 }, new Row(Shared("GR2", 3)) { RowIndex = 2 });
+
+        var table = ExcelReader.Read(stream, 10);
+
+        Assert.Equal(ExcelReader.MaxColumns, table.Headers.Count);
+        Assert.Equal("X", Assert.Single(table.Rows)[ExcelReader.MaxColumns - 1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 한행의_칸수가_한도를넘으면_업무오류(bool sameReference)
+    {
+        var cells = Enumerable.Range(0, ExcelReader.MaxColumns + 1)
+            .Select(_ => sameReference ? Shared("A2", 3) : new Cell { DataType = CellValues.SharedString, CellValue = new CellValue(3) });
+        using var stream = Build(new Row(Shared("A1", 0)) { RowIndex = 1 }, new Row(cells) { RowIndex = 2 });
+
+        Assert.Equal(ExcelMessageKeys.Invalid, Assert.Throws<BizException>(() => ExcelReader.Read(stream, 10)).MessageKey);
+    }
+
+    [Theory]
+    [InlineData("xl/media/image1.png", 1)]
+    [InlineData("xl/a.xml", 2)]
+    public void 압축을푼크기가_한도를넘으면_업무오류(string name, int parts)
+    {
+        var stream = new MemoryStream();
+        Written(new Item("A", "가", 1, default)).CopyTo(stream);
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+        {
+            for (var i = 0; i < parts; i++)
+            {
+                using var part = zip.CreateEntry(i + name).Open();
+                part.Write(new byte[(ExcelReader.MaxUncompressedBytes / parts) + 1]);
+            }
+        }
+
+        Assert.InRange(stream.Length, 1, 200_000);
+        stream.Position = 0;
+        Assert.Equal(ExcelMessageKeys.Invalid, Assert.Throws<BizException>(() => ExcelReader.RejectTooLarge(stream)).MessageKey);
+
+        stream.Position = 0;
+        Assert.Equal(ExcelMessageKeys.Invalid, Assert.Throws<BizException>(() => ExcelReader.Read(stream, 10)).MessageKey);
+    }
+
+    [Fact]
+    public void 크기한도안이라도_태그가너무많으면_업무오류()
+    {
+        // 서식 파트에 빈 요소를 가득 채운 100KB 파일이 메모리를 1GB 가까이 썼다 (2027-01 보안 수정)
+        var stream = new MemoryStream();
+        Written(new Item("A", "가", 1, default)).CopyTo(stream);
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var part = new StreamWriter(zip.CreateEntry("xl/fake.png").Open());
+            part.Write("<x>" + string.Concat(Enumerable.Repeat("<y/>", ExcelReader.MaxTags)) + "</x>");
+        }
+
+        stream.Position = 0;
+        Assert.Equal(ExcelMessageKeys.Invalid, Assert.Throws<BizException>(() => ExcelReader.Read(stream, 10)).MessageKey);
+    }
+
+    [Fact]
+    public void 칸이없는행은_건너뛰고_행번호가없으면_순서로센다()
+    {
+        using var stream = Build(new Row(Shared("A1", 0)), new Row { RowIndex = 2 }, new Row(Shared("A3", 3)) { RowIndex = 3 }, new Row(Shared("A4", 3)));
+
+        var table = ExcelReader.Read(stream, 10);
+
+        Assert.Equal(["코드"], table.Headers);
+        Assert.Equal([3, 3], table.Rows.Select(r => r.RowNo));
+    }
+
     /// <summary>지정한 파트 맨 앞(XML 선언 뒤)에 DOCTYPE을 끼운다. 외부 개체가 없는 DTD라도 거절해야 한다.</summary>
     private static MemoryStream WithDoctype(Stream source, string partName)
     {
@@ -128,6 +221,10 @@ public sealed class ExcelReaderTests
     [InlineData("A1", 0)]
     [InlineData("Z9", 25)]
     [InlineData("AB12", 27)]
+    [InlineData("GR1", 199)]
+    [InlineData("GS1", 200)]
+    [InlineData("ZZZZZZZZZZZZZZZZ1", 200)]
+    [InlineData("1", -1)]
     public void 칸주소_열번호(string reference, int index) => Assert.Equal(index, ExcelReader.ColumnIndex(reference));
 
     private static Cell Shared(string reference, int index) =>
