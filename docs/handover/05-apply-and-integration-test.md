@@ -125,6 +125,7 @@ git grep -n -E "CREATE (OR ALTER )?PROCEDURE \[?FW\]?\." -- 'db/Portal.Database'
 | `fw-v1.22.0` | 없음 | 없음 | 새 탭으로 열 업무 링크에 `data-tab="Y"`. 같은 일을 하던 업무 스크립트는 정리(선택) | README, [개발 가이드](../dev-guide.md) 5장 |
 | `fw-v1.22.1` | 있음(시드 05, 설명만) | 없음 | 없음. 긴 글 칸이 있는 업무 그리드는 `wrap: true`(선택) | README |
 | `fw-v1.22.2` | 없음 | 200열·20MB를 넘는 엑셀은 거절 | 엑셀 임시 조치(예: `ExcelGuard`) 삭제, 업무 모델의 `PageNo`는 `Range(1, 100000)` 이하, 업무 설정 키는 `BIZ.`으로 시작 | README, [개발 가이드](../dev-guide.md) |
+| `fw-v1.22.3` | 없음 | 없음 | 없음. `portal.css`를 복사해 쓰는 곳이 있으면 `.tab-list` 규칙을 맞춤 | README |
 
 깨지는 변경을 한 번에 찾는 명령(업무 코드에서 결과가 있으면 고침):
 

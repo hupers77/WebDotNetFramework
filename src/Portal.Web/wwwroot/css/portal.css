@@ -236,11 +236,12 @@ body.auth-center .auth-box h1 { font-size: 1.2rem; text-align: center; }
 /* 멀티 탭 */
 .tabs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .tab-bar { display: flex; align-items: end; gap: .5rem; padding: .45rem .75rem 0; background: var(--fw-bg); border-bottom: 1px solid var(--fw-border); }
-.tab-list { display: flex; gap: .25rem; overflow-x: auto; flex: 1; scrollbar-width: thin; }
+/* overflow-x만 auto로 두면 overflow-y도 auto가 되어, 안쪽이 1px만 넘쳐도 윈도우에서 세로 스크롤바가 생긴다. 아래 테두리를 덮는 -1px은 탭이 아니라 목록에 준다 */
+.tab-list { display: flex; gap: .25rem; overflow-x: auto; overflow-y: hidden; flex: 1; margin-bottom: -1px; scrollbar-width: thin; }
 .tab { display: flex; align-items: center; background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: var(--fw-radius) var(--fw-radius) 0 0; color: var(--fw-muted); }
 .tab:hover { background: var(--fw-hover); }
 .tab [role="tab"] { min-height: 2.1rem; border: 0; background: none; padding: .35rem .25rem .35rem .85rem; max-width: 13rem; overflow: hidden; text-overflow: ellipsis; display: block; color: inherit; font-weight: 500; }
-.tab:has([aria-selected="true"]) { background: var(--fw-surface); border-color: var(--fw-border); color: var(--fw-text); font-weight: 600; margin-bottom: -1px; }
+.tab:has([aria-selected="true"]) { background: var(--fw-surface); border-color: var(--fw-border); color: var(--fw-text); font-weight: 600; }
 .tab:has([aria-selected="true"]) [role="tab"] { font-weight: 600; }
 .tab-close { min-height: 1.5rem; min-width: 1.5rem; margin-right: .35rem; padding: 0; border: 0; background: none; color: var(--fw-subtle); border-radius: 4px; }
 .tab-close:hover { background: var(--fw-hover); color: var(--fw-text); }
