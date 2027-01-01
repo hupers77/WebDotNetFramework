@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http;
 using Portal.Framework.Web.Authorization;
 using Portal.Framework.Web.Context;
@@ -8,6 +9,23 @@ namespace Portal.UnitTests.Web;
 
 public sealed class RequestRulesTests
 {
+    /// <summary>SP의 (쪽 번호 - 1) * 쪽 크기가 INT를 넘지 않는 쪽 번호 한도. 쪽 크기 1,000까지 안전하다.</summary>
+    private const int MaxPageNo = 100_000;
+
+    public static TheoryData<Type> PageModels() =>
+        [.. typeof(Portal.Web.Areas.Sys.Models.LangSearch).Assembly.GetTypes().Where(t => t.GetProperty("PageNo") is { CanWrite: true })];
+
+    [Theory]
+    [MemberData(nameof(PageModels))]
+    public void 쪽번호를받는모델은_1에서10만까지만받는다(Type model)
+    {
+        var range = Assert.IsType<RangeAttribute>(Assert.Single(model.GetProperty("PageNo")!.GetCustomAttributes(typeof(RangeAttribute), true)));
+
+        Assert.Equal(1, range.Minimum);
+        Assert.InRange((int)range.Maximum, 1, MaxPageNo);
+        Assert.Equal("MSG.INVALID_INPUT", range.ErrorMessage);
+    }
+
     [Theory]
     [InlineData("MSG.INVALID_INPUT", true)]
     [InlineData("VAL.REQUIRED", true)]

@@ -34,7 +34,7 @@
 - DB 접근은 SP만(`ISpExecutor`). 인라인 SQL·EF Core·동적 SQL 금지. 신규 SP는 `<GAT>.USP_대상_동작`(`_GET_LIST _GET _GET_TREE _SAVE _DEL _EXEC`), 공통 파라미터 `@P_USER_ID @P_LANG_CD @P_CLIENT_IP`, `SET NOCOUNT ON; SET XACT_ABORT ON;`, 오류는 `THROW 5xxxx, 'MSG.키', 1`.
 - 기존 업무 테이블은 이름·컬럼을 바꾸지 않습니다. 기존 SQL은 그대로 옮기지 않고 신규 SP 표준으로 다시 씁니다. 관리·공통 데이터(`ADM_*`)는 FW 테이블로 변환합니다.
 - 회사 소유 데이터 SP는 `FW.UFN_DATA_SCOPE`를 거칩니다. 화면·버튼은 협력사 여부가 아니라 기능 권한으로 제어합니다.
-- 하드코딩 금지: 문구는 다국어 키(ko/en/zh-CN 모두), 정책 숫자·주소는 설정(`TB_CONFIG`), 코드값·바코드 규칙·원천 시스템 구분은 공통코드.
+- 하드코딩 금지: 문구는 다국어 키(ko/en/zh-CN 모두), 정책 숫자·주소는 설정(`TB_CONFIG`, 업무 키는 `BIZ.`으로 시작), 코드값·바코드 규칙·원천 시스템 구분은 공통코드.
 - 새 Action은 `[Program]`/`[Func]` + `TB_PROGRAM_API` 시드 한 줄(경로 `/{Area}/{Controller}/{Action}`).
 - 화면은 프레임워크 표준 틀(헤더·메뉴·제목·조회 조건·버튼·그리드)을 바꾸지 않습니다. 내용은 기존 화면과 비슷하게, 꾸밈은 따라 하지 않습니다.
 - 개인정보는 새로 저장하지 않습니다. 불가피하면 암호화·마스킹·`PII_YN`. 로그·커밋·문서에 비밀번호, 연결 문자열, 서버 주소, 개인 이름을 넣지 않습니다.

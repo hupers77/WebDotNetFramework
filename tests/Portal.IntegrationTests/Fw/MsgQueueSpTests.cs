@@ -256,7 +256,9 @@ public sealed class MsgSendSpTests(DbFixture fixture)
         Assert.Equal(new MailSendSummary(true, 1, 0), summary);
         var mail = Assert.Single(transport.Sent);
         Assert.Equal("kim@partner.example.com", mail.To);
-        Assert.Equal("[엔터프라이즈 포털] 협력사 계정 신청이 반려되었습니다", mail.Subject);
+        // 업무 저장소는 포털 이름을 바꾸므로 DB에 있는 이름으로 비교한다
+        var siteName = await db.ScalarAsync<string>("SELECT RES_TEXT FROM FW.TB_LANG_RESOURCE WHERE RES_KEY = 'SITE.NAME' AND LANG_CD = 'ko'");
+        Assert.Equal($"[{siteName}] 협력사 계정 신청이 반려되었습니다", mail.Subject);
         Assert.Contains("김&lt;협력&gt;님", mail.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("사유: 소속 확인 불가", mail.HtmlBody, StringComparison.Ordinal);
         Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM FW.TB_MSG_QUEUE WHERE STAT_CD <> 'SENT' OR TO_EMAIL_ENC IS NOT NULL"));

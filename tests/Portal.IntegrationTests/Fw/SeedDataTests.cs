@@ -13,17 +13,23 @@ public sealed class SeedDataTests(DbFixture fixture)
 {
     private static readonly string[] Languages = ["ko", "en", "zh-CN"];
 
+    /// <summary>업무 저장소가 <c>TB_CONFIG</c>에 더하는 설정 키의 접두어. 프레임워크 키는 이 접두어를 쓰지 않는다.</summary>
+    private const string BusinessConfigPrefix = "BIZ.";
+
     [Fact]
-    public async Task 설정키_ConfigKeys상수와_TB_CONFIG가같음()
+    public async Task 설정키_ConfigKeys상수가모두있고_나머지는업무접두어()
     {
         await using var db = await fixture.BeginAsync();
         var constants = typeof(ConfigKeys).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Select(f => (string)f.GetRawConstantValue()!)
-            .Order(StringComparer.Ordinal);
+            .ToHashSet(StringComparer.Ordinal);
 
-        var rows = await db.ColumnAsync<string>("SELECT CONFIG_KEY FROM FW.TB_CONFIG ORDER BY CONFIG_KEY");
+        var rows = (await db.ColumnAsync<string>("SELECT CONFIG_KEY FROM FW.TB_CONFIG")).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(constants, rows.Order(StringComparer.Ordinal));
+        Assert.Empty(constants.Except(rows));
+        // 상수에 없고 접두어도 없으면 오타이거나 상수를 빠뜨린 프레임워크 키다
+        Assert.All(rows.Except(constants), k => Assert.StartsWith(BusinessConfigPrefix, k, StringComparison.Ordinal));
+        Assert.DoesNotContain(constants, k => k.StartsWith(BusinessConfigPrefix, StringComparison.Ordinal));
     }
 
     [Fact]

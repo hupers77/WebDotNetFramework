@@ -64,7 +64,7 @@ CLAUDE.md                                  new-repo-CLAUDE.md를 복사해 채�
 | 외부 인증 세션 발급 (AD SSO용) | 없음. `AuthService`는 ID/PW·MFA 로그인만 세션을 발급 | 프레임워크에 "외부에서 인증된 사용자(`TB_USER_LOGIN_MAP`)로 세션 발급" API를 추가(로그인 기록·잠금·세션 규칙 공통). 업무 저장소는 Negotiate 진입 Action만 만듦 |
 | Worker 작업 등록 `src/Portal.Worker/WorkerServices.cs` | `IScheduledJob` 클래스 작업이면 등록 줄 추가 | 위 `BusinessModules`와 같은 방식 |
 | 패키지 `Directory.Packages.props`, `eng/allowed-packages.txt` | 업무에 새 패키지가 필요하면 고침 | 허용 목록은 프레임워크가 관리. 업무 전용 패키지는 사용자 승인 후 프레임워크 허용 목록에 먼저 추가 |
-| 설정 `appsettings.json` | 업무 옵션 추가 시 고침 | 업무 설정은 가능한 한 `TB_CONFIG`(업무 시드)로. 파일 설정이 필요하면 `appsettings.Business.json`을 추가로 읽게 함 |
+| 설정 `appsettings.json` | 업무 옵션 추가 시 고침 | 업무 설정은 가능한 한 `TB_CONFIG`(업무 시드, 키는 `BIZ.`으로 시작)로. 파일 설정이 필요하면 `appsettings.Business.json`을 추가로 읽게 함 |
 
 이 확장 지점이 생기기 전에는 방식 1(`Portal.Web/Areas/Gat`)로 시작하고, 위 접점 파일은 **맨 끝에 줄을 더하는 것만** 허용합니다(충돌이 나도 풀기 쉬움).
 
