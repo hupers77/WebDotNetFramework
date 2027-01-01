@@ -231,6 +231,26 @@ public sealed partial class LayoutTests(PortalWebFactory web) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task 상단표시글자_설정대로_로그인화면과상단에보인다()
+    {
+        var token = web.SignIn("mark.user", [Home]);
+        web.Config.Set("SITE.MARK_TEXT", "<IV").Set("UI.AVATAR_TEXT", "LAST2");
+        try
+        {
+            var login = await web.NewClient().GetStringAsync("/Account/Login", Ct);
+            var shell = await HtmlAsync(token, "/");
+
+            Assert.Contains("<span class=\"brand-mark mark-3\" aria-hidden=\"true\">&lt;IV</span>", login, StringComparison.Ordinal);
+            Assert.Contains("<span class=\"brand-mark mark-3\" aria-hidden=\"true\">&lt;IV</span>", shell, StringComparison.Ordinal);
+            Assert.Contains("<span class=\"avatar mark-2\"", shell, StringComparison.Ordinal);
+        }
+        finally
+        {
+            web.Config.Set("SITE.MARK_TEXT", null).Set("UI.AVATAR_TEXT", null);
+        }
+    }
+
+    [Fact]
     public async Task 디자인프로필_파비콘은_내보내고_설정파일은_막는다()
     {
         var client = web.NewClient();

@@ -182,7 +182,9 @@ Oct 21, 2026 · @사랑나무아빠
 | `UI.MAX_TABS` | 10 | INT | N | 최대 탭 수 |
 | `UI.PAGE_SIZE` | 50 | INT | N | 그리드 기본 행 수 |
 | `UI.DEFAULT_LANG` | ko | STRING | N | 기본 언어 |
+| `UI.AVATAR_TEXT` | FIRST1 | STRING | N | 상단 사용자 이름 표시. `FIRST1` 앞 1자, `FIRST2` 앞 2자, `LAST2` 뒤 2자. 두 글자일 때 띄어 쓴 영문 이름은 머리글자 |
 | `SITE.NAME` | (설치 시 입력) | STRING | N | 사이트명 (다국어 키 `SITE.NAME`을 우선 사용) |
+| `SITE.MARK_TEXT` | (없음) | STRING | N | 로고가 없을 때 상단·로그인 화면의 사이트 표시 글자(3자까지). 비우면 사이트명 첫 글자 |
 | `SITE.THEME_COLOR` | (없음) | STRING | N | 브랜드 색상 덮어쓰기 (#RRGGBB). 비우면 디자인 프로필(`Portal:Ui:Profile`) 색을 쓰고, 값이 있으면 프로필 색보다 우선 |
 | `SITE.BASE_URL` | (설치 시 입력) | STRING | N | 포털 주소 (메일 링크, 예: https://portal.example.com) |
 | `MAIL.ENABLED` | N | BOOL | N | 실제 발송 여부 |

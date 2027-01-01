@@ -120,6 +120,8 @@ body.auth { min-height: 100vh; display: flex; align-items: center; justify-conte
 .auth-brand { display: flex; flex-direction: column; justify-content: flex-end; gap: .5rem; padding: 2.5rem; color: var(--fw-on-brand);
               background: linear-gradient(150deg, var(--fw-brand), color-mix(in srgb, var(--fw-brand) 55%, #0b1220)); }
 .auth-brand .brand-mark { width: 3rem; height: 3rem; font-size: 1.4rem; background: color-mix(in srgb, var(--fw-on-brand) 18%, transparent); color: var(--fw-on-brand); margin-bottom: auto; }
+.auth-brand .brand-mark.mark-2 { font-size: 1.15rem; }
+.auth-brand .brand-mark.mark-3 { font-size: .9rem; }
 .auth-logo { display: block; height: var(--fw-auth-logo-h, 3rem); width: auto; max-width: 100%; margin-bottom: auto; }
 .auth-brand-name { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; }
 .auth-brand-tag { margin: 0; opacity: .85; }
@@ -142,6 +144,8 @@ body.auth { min-height: 100vh; display: flex; align-items: center; justify-conte
     .auth-wrap { grid-template-columns: 1fr; min-height: 0; }
     .auth-brand { flex-direction: row; align-items: center; padding: 1.25rem 1.5rem; }
     .auth-brand .brand-mark { width: 2.25rem; height: 2.25rem; font-size: 1rem; margin: 0; }
+    .auth-brand .brand-mark.mark-2 { font-size: .85rem; }
+    .auth-brand .brand-mark.mark-3 { font-size: .65rem; }
     .auth-brand-name { font-size: 1.15rem; }
     .auth-brand-tag { display: none; }
     .auth-box { padding: 1.5rem; }
@@ -166,6 +170,10 @@ body.auth-center .auth-box h1 { font-size: 1.2rem; text-align: center; }
 .menu-toggle .ic { width: 1.35em; height: 1.35em; }
 .brand { display: inline-flex; align-items: center; gap: .55rem; color: var(--fw-text); text-decoration: none; margin-right: .75rem; }
 .brand-mark { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--fw-radius-mark); background: var(--fw-brand); color: var(--fw-on-brand); font-weight: 700; flex: none; }
+/* 두세 글자 표시(SITE.MARK_TEXT, UI.AVATAR_TEXT): 칸 크기는 그대로 두고 글자만 줄인다 */
+.brand-mark, .avatar { white-space: nowrap; }
+.top .mark-2 { font-size: .8rem; letter-spacing: -.02em; }
+.top .mark-3 { font-size: .6rem; letter-spacing: -.03em; }
 .brand-logo { display: inline-flex; align-items: center; }
 .brand-logo img { display: block; height: var(--fw-logo-h, 2rem); width: auto; max-width: 12rem; }
 .site-name { font-weight: 700; font-size: 1.05rem; white-space: nowrap; letter-spacing: -.01em; }

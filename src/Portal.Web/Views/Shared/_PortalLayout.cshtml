@@ -1,5 +1,6 @@
 @using Portal.Core.Keys
 @using Portal.Web.Controllers
+@using Portal.Framework.Web.Layout
 @using Portal.Framework.Web.Navigation
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @inject Portal.Infrastructure.Localization.LangResources Lang
@@ -18,6 +19,8 @@
     var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
     var siteName = L["SITE.NAME"];
     var userName = user?.UserNm ?? "";
+    var siteMark = DisplayMark.Site(Config, siteName);
+    var userMark = DisplayMark.User(Config, userName);
     var canNotify = user is not null && (await Permissions.GetAsync(Context.RequestAborted)).Can(NotificationController.ProgramId, FuncCodes.Read);
 }
 <!DOCTYPE html>
@@ -55,7 +58,7 @@
             }
             else
             {
-                <span class="brand-mark" aria-hidden="true">@(siteName.Length > 0 ? siteName[..1] : "P")</span>
+                <span class="brand-mark @DisplayMark.SizeClass(siteMark)" aria-hidden="true">@siteMark</span>
             }
             @if (DesignProfile.ShowSiteName || DesignProfile.Files.LogoLight is null)
             {
@@ -94,7 +97,7 @@
             <noscript><button type="submit">@L["BTN.CONFIRM"]</button></noscript>
         </form>
         <details class="user-menu">
-            <summary aria-label="@L["LBL.USER_MENU"]"><span class="avatar" aria-hidden="true">@(userName.Length > 0 ? userName[..1] : "?")</span><span class="user-name">@userName</span><fw-icon name="chevron-down" /></summary>
+            <summary aria-label="@L["LBL.USER_MENU"]"><span class="avatar @DisplayMark.SizeClass(userMark)" aria-hidden="true">@userMark</span><span class="user-name">@userName</span><fw-icon name="chevron-down" /></summary>
             <ul>
                 @if (user?.HasPwdYn != "N")
                 {
