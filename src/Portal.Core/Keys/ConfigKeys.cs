@@ -141,6 +141,12 @@ public static class ConfigKeys
     /// <summary>사이트명.</summary>
     public const string SiteName = "SITE.NAME";
 
+    /// <summary>로고가 없을 때 상단·로그인 화면에 보이는 사이트 표시 글자(3자까지). 비우면 사이트명 첫 글자.</summary>
+    public const string SiteMarkText = "SITE.MARK_TEXT";
+
+    /// <summary>상단 사용자 이름 표시 방식: FIRST1 / FIRST2 / LAST2.</summary>
+    public const string UiAvatarText = "UI.AVATAR_TEXT";
+
     /// <summary>브랜드 색상.</summary>
     public const string SiteThemeColor = "SITE.THEME_COLOR";
 

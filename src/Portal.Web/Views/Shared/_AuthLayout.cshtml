@@ -1,4 +1,6 @@
+@using Portal.Framework.Web.Layout
 @inject Portal.Infrastructure.Localization.LangResources Lang
+@inject Portal.Core.Config.IPortalConfig Config
 @inject Portal.Infrastructure.Ui.UiProfile DesignProfile
 <!DOCTYPE html>
 <html lang="@CurrentUser.LangCd">
@@ -12,6 +14,7 @@
 </head>
 @* 로그인 화면 배치는 디자인 프로필(login.layout)이 정한다: split = 왼쪽 브랜드 + 오른쪽 입력, center = 가운데 카드 *@
 @{
+    var siteMark = DisplayMark.Site(Config, L["SITE.NAME"]);
     var center = DesignProfile.LoginLayout == Portal.Infrastructure.Ui.UiProfile.LoginCenter;
 }
 <body class="@(center ? "auth auth-center" : "auth")">
@@ -24,7 +27,7 @@
             }
             else
             {
-                <span class="brand-mark" aria-hidden="true">@(L["SITE.NAME"].Length > 0 ? L["SITE.NAME"][..1] : "P")</span>
+                <span class="brand-mark @DisplayMark.SizeClass(siteMark)" aria-hidden="true">@siteMark</span>
             }
             <p class="auth-brand-name">@L["SITE.NAME"]</p>
             <p class="auth-brand-tag">@L["LOGIN.TAGLINE"]</p>
